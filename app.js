@@ -254,8 +254,9 @@ const state = {
   chars: {
     // 3단계: act('stand'|'walk'|'run'|'exit') · opacity(0~1, 퇴장 페이드아웃) · gone(장면 밖)을 함께 가진다
     // 4단계: hidden(인물 숨기기·배경만 보기 토글) — 무대에서 완전히 사라지고 프롬프트에 반영
-    ian: { x: 0.9, z: 0.0, ry: -90, headYaw: 0, headPitch: -4, pose: 'standing', act: 'stand', opacity: 1, gone: false, hidden: false },
-    david: { x: -0.9, z: 0.0, ry: 90, headYaw: 0, headPitch: -6, pose: 'blocking', act: 'stand', opacity: 1, gone: false, hidden: false }
+    // 5단계: lookAt('free'|'other'|'camera'|'prop:<id>') — 시선 타깃 고정(Look-At), 렌더 루프에서 고개가 실시간 추적
+    ian: { x: 0.9, z: 0.0, ry: -90, headYaw: 0, headPitch: -4, pose: 'standing', act: 'stand', opacity: 1, gone: false, hidden: false, lookAt: 'free' },
+    david: { x: -0.9, z: 0.0, ry: 90, headYaw: 0, headPitch: -6, pose: 'blocking', act: 'stand', opacity: 1, gone: false, hidden: false, lookAt: 'free' }
   },
   // 세트(배경)별로 따로 저장되는 배경 이미지와 도형·소품 (상태 #51037-4: 세트와 컷 분리)
   backdrops: {
@@ -265,7 +266,11 @@ const state = {
   },
   propsBySet: { alley: [], bus: [], room: [] },
   selectedProp: null,
-  cut: null // 1-07 v3 컷 프리셋 id (null=없음) — seq 1033·1036 조언 2
+  cut: null, // 1-07 v3 컷 프리셋 id (null=없음) — seq 1033·1036 조언 2
+  // 5단계: 광학 — Rack Focus 초점 대상/강도 · 180° 축 가이드선
+  focusTarget: 'all',      // 'all' | 'ian' | 'david' | 'bg'
+  dofStrength: 0.55,       // 0~1 아웃포커싱 강도
+  axisGuide: false         // 180° 축(액션 라인) 가이드선 표시
 };
 const curBackdrop = () => state.backdrops[state.set];
 const curProps = () => state.propsBySet[state.set];
@@ -286,6 +291,8 @@ const KO_NAME = { ian: '이안', david: '데이비드' };
 const POSE_KO = { standing: '서기', walking: '걷기', blocking: '막아서기', lookback: '뒤돌아보기', sitting: '앉기' };
 const timeCtl = { target: 18, vis: 18 };   // 4단계: 시간대 부드러운 전환(표시용 보간값)
 const camMove = { active: false, kind: '', t0: 0, dur: 3, from: null, to: null };   // 4단계: 원버튼 카메라 무빙
+const FOCUS_TARGETS = { all: '전체 선명', ian: '이안', david: '데이비드', bg: '배경' };   // 5단계: Rack Focus 초점 대상
+const SHEET_W = 1440, SHEET_MAX = 6;   // 5단계: 한 장 콘티 시트(가로 1440px · 최대 6컷 균등 샘플링)
 
 /* ─────────────────────────────────────────────────────────────
    3. 유틸
@@ -1430,6 +1437,7 @@ function rebuildProps() {
   });
   if (state.selectedProp && !propObjects.has(state.selectedProp)) state.selectedProp = null;
   updatePropHelper();
+  renderLookAtOptions();   // 5단계: 이름표 도형 시선 타깃 선택지 갱신
 }
 
 function updatePropHelper() {
@@ -2037,6 +2045,7 @@ function applySetDefaults(kind) {
   targets.forEach((k) => {
     Object.assign(state.chars[k], d[k]);
     resetCharRuntime(k);
+    state.chars[k].lookAt = 'free';   // 5단계: 세트 기본 배치로 돌리면 시선 고정 해제
     const rig = rigs[k];
     rig.tgt = poseTarget(k, state.chars[k].pose);
     rig.cur = JSON.parse(JSON.stringify(rig.tgt));
@@ -2503,10 +2512,15 @@ function buildPrompt() {
   if (!bothHidden) {
     dyn.push(blockingPrompt(basis));
     dyn.push(posesPrompt(basis));
+    const eyeLine = eyeLinePrompt();   // 5단계: 시선 타깃 고정(Look-At) → EYE-LINE: IAN looking at DAVID
+    if (eyeLine) dyn.push(eyeLine);
+    const axisWarn = axisPrompt();     // 5단계: 180° 축 넘음(좌우 반전) 경고
+    if (axisWarn) dyn.push(axisWarn);
   }
   const sceneObjects = sceneObjectsPrompt(basis);   // 3단계: 이름표/메모가 달린 도형 → SCENE OBJECTS (labeled) 한 줄
   if (sceneObjects) dyn.push(sceneObjects);
   dyn.push(cameraPrompt());
+  dyn.push(focusPrompt());           // 5단계: Rack Focus → FOCUS / DOF
   const lensLine = lensPrompt();   // 4단계: 렌즈 화각 칩 → shot on XXmm lens
   if (lensLine) dyn.push(lensLine);
   dyn.push(lutPrompt());           // 4단계: 분위기 색보정(LUT) → COLOR MOOD 줄
@@ -2683,6 +2697,7 @@ function applyCut(id) {
     if (angle[k]) Object.assign(state.chars[k], angle[k]);
     state.chars[k].act = state.chars[k].pose === 'walking' ? 'walk' : 'stand';
     state.chars[k].opacity = 1; state.chars[k].gone = false;
+    state.chars[k].lookAt = 'free';   // 5단계: 컷 프리셋은 고개 각도를 직접 지정 — 시선 고정 해제
     exitAnim[k] = null;
     const rig = rigs[k];
     rig.tgt = poseTarget(k, state.chars[k].pose);
@@ -3242,6 +3257,12 @@ function syncUI() {
   }
   $$('[data-toggle="thirds"]').forEach((b) => { b.classList.toggle('is-active', !!state.thirds); b.setAttribute('aria-pressed', state.thirds ? 'true' : 'false'); });
   $$('[data-toggle="onion"]').forEach((b) => { b.classList.toggle('is-active', !!state.onion.on); b.setAttribute('aria-pressed', state.onion.on ? 'true' : 'false'); });
+  // 5단계: 시선 타깃(Look-At) · Rack Focus · 180° 축 토글 · 출력 상태
+  syncLookAtUI();
+  syncFocusUI();
+  $$('[data-toggle="axis"]').forEach((b) => { b.classList.toggle('is-active', !!state.axisGuide); b.setAttribute('aria-pressed', state.axisGuide ? 'true' : 'false'); });
+  const oi = $('#outputInfo');
+  if (oi) { const ot = sheetSourceInfo(); if (oi.textContent !== ot) oi.textContent = ot; }
 
   $('#slX').value = String(c.x); $('#valX').textContent = c.x.toFixed(2);
   $('#slZ').value = String(c.z); $('#valZ').textContent = c.z.toFixed(2);
@@ -3297,6 +3318,9 @@ function snapshot() {
     lensMm: state.lensMm,
     cameraPreset: state.cameraPreset,
     cameraFocus: state.cameraFocus,
+    focusTarget: state.focusTarget,
+    dofStrength: state.dofStrength,
+    axisGuide: state.axisGuide,
     cam: {
       theta: +state.cam.theta.toFixed(4), phi: +state.cam.phi.toFixed(4), radius: +state.cam.radius.toFixed(3),
       tx: +state.cam.tx.toFixed(3), ty: +state.cam.ty.toFixed(3), tz: +state.cam.tz.toFixed(3), fov: state.cam.fov
@@ -3324,6 +3348,7 @@ function restore(snap) {
   ['ian', 'david'].forEach((k) => {
     const src = snap.chars[k] || {};
     Object.assign(state.chars[k], src);
+    ensureCharRuntime(state.chars[k]);
     state.chars[k].act = (src.act === 'walk' || src.act === 'run' || src.act === 'stand') ? src.act : 'stand';
     state.chars[k].opacity = typeof src.opacity === 'number' ? src.opacity : 1;
     state.chars[k].gone = !!src.gone;
@@ -3335,6 +3360,9 @@ function restore(snap) {
   Object.assign(state.cam, snap.cam);
   state.cameraPreset = snap.cameraPreset || 'custom';
   state.cameraFocus = snap.cameraFocus || 'both';
+  if (typeof snap.focusTarget === 'string' && ['all', 'ian', 'david', 'bg'].includes(snap.focusTarget)) state.focusTarget = snap.focusTarget;
+  if (typeof snap.dofStrength === 'number' && Number.isFinite(snap.dofStrength)) state.dofStrength = clamp(snap.dofStrength, 0, 1);
+  if (typeof snap.axisGuide === 'boolean') state.axisGuide = snap.axisGuide;
   state.cut = snap.cut || null;
   setCutVisibility(currentCut());
   if (snap.shot && typeof snap.shot === 'object') {
@@ -3482,6 +3510,8 @@ function syncStageOverlays() {
     if (showOnion && onion.getAttribute('src') !== state.onion.dataUrl) onion.src = state.onion.dataUrl;
     onion.style.opacity = showOnion ? String(state.onion.opacity ?? 0.42) : '';
   }
+  updateAxisOverlay(live);    // 5단계: 180° 축 경고 배지 · 가이드선
+  updateFocusOverlay(live);   // 5단계: Rack Focus 포커스 링 · 가벼운 블러 힌트 · 배지
   if (showGrid || showOnion) layoutStageOverlays();
 }
 function toggleThirds(force) {
@@ -3903,7 +3933,7 @@ $('#quickPropGroup').addEventListener('click', (e) => {
 // 3단계: 도형 클릭 → 이름표·한 줄 메모 편집(3D 라벨 + 프롬프트 SCENE OBJECTS)
 $('#propLabel').addEventListener('input', () => {
   const p = getSelectedProp(); if (!p) return;
-  p.label = $('#propLabel').value.trim(); updatePropLabels(); refreshPrompt();
+  p.label = $('#propLabel').value.trim(); updatePropLabels(); refreshPrompt(); renderLookAtOptions();
 });
 $('#propNote').addEventListener('input', () => {
   const p = getSelectedProp(); if (!p) return;
@@ -4023,6 +4053,7 @@ function ensureCharRuntime(c) {
   if (typeof c.opacity !== 'number' || !Number.isFinite(c.opacity)) c.opacity = 1;
   if (typeof c.gone !== 'boolean') c.gone = false;
   if (typeof c.hidden !== 'boolean') c.hidden = false;   // 4단계: 인물 숨기기
+  if (typeof c.lookAt !== 'string' || !c.lookAt) c.lookAt = 'free';   // 5단계: 시선 타깃 고정(Look-At)
 }
 function resetCharRuntime(kind) {
   const c = state.chars[kind];
@@ -4668,6 +4699,7 @@ function updateCharPad() {
     ph.classList.toggle('is-active', !!c.hidden);
     ph.setAttribute('aria-pressed', c.hidden ? 'true' : 'false');
   }
+  syncLookAtUI();   // 5단계: 패드 안 시선 대상 선택도 선택 인물과 동기화
 }
 function openCharPad(kind) {
   padState.open = true;
@@ -4748,6 +4780,808 @@ $('#charPad').addEventListener('pointercancel', releasePadHold);
 $('#charPad').addEventListener('lostpointercapture', releasePadHold);
 
 /* ─────────────────────────────────────────────────────────────
+   12.8 5단계: 광학(시선 타깃 Look-At · Rack Focus · 180° 축) ·
+        한 장 콘티 시트 PNG · Depth PNG · 실시간 송출(WebSocket)
+   ───────────────────────────────────────────────────────────── */
+const _lookTmp = new THREE.Vector3();
+const _lookHead = new THREE.Vector3();
+const _projA = new THREE.Vector3();
+const _projB = new THREE.Vector3();
+const axisCtl = { crossed: false, dist: 0, infoText: '' };
+const sheetCtl = { last: null };
+const depthCtl = { mat: null, near: 0.5, far: 15, last: null, black: null };
+const wsCtl = { ws: null, url: '', status: 'disconnected', connected: false, lastSend: 0, framesSent: 0, framesRecv: 0, lastError: '', previewUrl: '', previewSrc: '', uiAt: 0 };
+const WS_DEFAULT_STATUS = '연결된 외부 GPU 서버 없음 — Depth PNG로 먼저 사용하세요';
+
+/* ── 5단계-A: 시선 타깃 고정 (Look-At) ── */
+function lookAtPropLabel(p) { return String(p.label || '').trim() || (PROP_CATALOG[p.type]?.label || p.type); }
+function renderLookAtOptions() {
+  const sel = state.selected;
+  const cur = (state.chars[sel] && state.chars[sel].lookAt) || 'free';
+  const props = curProps();
+  const pg = $('#lookAtPropGroup');
+  if (pg) {
+    pg.innerHTML = '';
+    if (!props.length) {
+      const sp = document.createElement('span'); sp.className = 'fine';
+      sp.textContent = '이 세트에 도형이 없습니다 — [배경·소품]에서 도형을 추가하거나 이름표를 달면 여기에 선택지가 생깁니다.';
+      pg.appendChild(sp);
+    } else {
+      props.forEach((p) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'chip look-chip look-prop'; b.dataset.lookat = 'prop:' + p.id;
+        b.textContent = '👁 ' + lookAtPropLabel(p);
+        b.title = `시선 타깃: ${lookAtPropLabel(p)}`;
+        pg.appendChild(b);
+      });
+    }
+  }
+  const ps = $('#padLookAt');
+  if (ps) {
+    const opts = [['free', '자유 (슬라이더)'], ['other', '상대방'], ['camera', '카메라']].concat(props.map((p) => ['prop:' + p.id, lookAtPropLabel(p)]));
+    ps.innerHTML = '';
+    opts.forEach(([v, label]) => { const o = document.createElement('option'); o.value = v; o.textContent = label; ps.appendChild(o); });
+    ps.value = opts.some(([v]) => v === cur) ? cur : 'free';
+  }
+  // 삭제된 도형을 가리키던 시선 타깃은 자유로 되돌린다
+  ['ian', 'david'].forEach((k) => {
+    const lk = state.chars[k] && state.chars[k].lookAt;
+    if (lk && lk.startsWith('prop:') && !props.some((p) => p.id === lk.slice(5))) state.chars[k].lookAt = 'free';
+  });
+  syncLookAtUI();
+}
+function lookAtLabel(kind) {
+  const v = (state.chars[kind] && state.chars[kind].lookAt) || 'free';
+  if (v === 'free') return '';
+  if (v === 'other') return NAME[kind === 'ian' ? 'david' : 'ian'];
+  if (v === 'camera') return 'CAMERA';
+  if (v.startsWith('prop:')) { const p = curProps().find((q) => q.id === v.slice(5)); return p ? lookAtPropLabel(p) : ''; }
+  return '';
+}
+function syncLookAtUI() {
+  const kind = state.selected;
+  const v = (state.chars[kind] && state.chars[kind].lookAt) || 'free';
+  $$('[data-lookat]').forEach((b) => {
+    const on = b.dataset.lookat === v;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const ps = $('#padLookAt');
+  if (ps && ps.value !== v && Array.from(ps.options).some((o) => o.value === v)) ps.value = v;
+  const info = $('#lookAtInfo');
+  if (info) {
+    if (v === 'free') info.textContent = `${KO_NAME[kind]} 시선 자유 — 고개 좌우·상하 슬라이더로 직접 조절합니다.`;
+    else {
+      const target = v === 'other' ? `상대방(${lookAtLabel(kind)})` : v === 'camera' ? '카메라 렌즈' : `도형 '${lookAtLabel(kind)}'`;
+      info.textContent = `${KO_NAME[kind]} 시선 고정 → ${target} — 렌더 루프에서 고개가 실시간으로 따라갑니다 (프롬프트 EYE-LINE).`;
+    }
+  }
+}
+function setLookAt(kind, value, opts = {}) {
+  const c = state.chars[kind]; if (!c) return false;
+  let v = String(value == null ? 'free' : value);
+  if (v !== 'free' && v !== 'other' && v !== 'camera' && !v.startsWith('prop:')) v = 'free';
+  if (v.startsWith('prop:') && !curProps().some((p) => p.id === v.slice(5))) v = 'free';
+  c.lookAt = v;
+  syncLookAtUI(); syncUI(); refreshPrompt();
+  if (!opts.silent) {
+    const target = v === 'other' ? `상대방(${lookAtLabel(kind)})` : v === 'camera' ? '카메라 렌즈' : v.startsWith('prop:') ? `도형 '${lookAtLabel(kind)}'` : '';
+    toast(v === 'free' ? `${KO_NAME[kind]} 시선 자유 — 고개 슬라이더로 직접 조절` : `${KO_NAME[kind]} 시선 고정 → ${target} · 고개가 실시간으로 따라갑니다 (프롬프트 EYE-LINE)`, 2400);
+  }
+  return c.lookAt;
+}
+function lookAtTargetPos(kind, out) {
+  const c = state.chars[kind]; if (!c) return null;
+  const v = c.lookAt || 'free';
+  if (v === 'free') return null;
+  if (v === 'other') {
+    const other = kind === 'ian' ? 'david' : 'ian';
+    const oc = state.chars[other], or = rigs[other];
+    if (!oc || oc.hidden || oc.gone || !or || or.cutAllowed === false) return null;
+    or.head.getWorldPosition(out);
+    out.y += 0.1;   // 상대의 눈높이(머리 중심)
+    return out;
+  }
+  if (v === 'camera') return out.copy(camera.position);
+  if (v.startsWith('prop:')) {
+    const id = v.slice(5);
+    const p = curProps().find((q) => q.id === id);
+    const b = propBounds.get(id);
+    if (!p || !b) return null;
+    return out.set(b.cx, Math.max(0.3, b.mid), b.cz);
+  }
+  return null;
+}
+function lookAtAim(kind, k) {
+  const c = state.chars[kind], rig = rigs[kind];
+  if (!c || !rig) return false;
+  if (!c.lookAt || c.lookAt === 'free') return false;
+  const tp = lookAtTargetPos(kind, _lookTmp);
+  if (!tp) return false;
+  rig.head.getWorldPosition(_lookHead);
+  const dx = tp.x - _lookHead.x, dy = tp.y - _lookHead.y, dz = tp.z - _lookHead.z;
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 1e-4) return false;
+  const twist = (POSE_TABLE[c.pose] || POSE_TABLE.standing).twist || 0;
+  const a = -(deg(c.ry) + twist);
+  const cosA = Math.cos(a), sinA = Math.sin(a);
+  const lx = dx * cosA + dz * sinA, lz = -dx * sinA + dz * cosA;
+  const yawT = clamp((Math.atan2(lx, lz) * 180) / Math.PI, -75, 75);
+  const pitchT = clamp((Math.asin(clamp(dy / len, -1, 1)) * 180) / Math.PI, -35, 35);
+  c.headYaw = wrapDeg180(c.headYaw + wrapDeg180(yawT - c.headYaw) * k);
+  c.headPitch = c.headPitch + (pitchT - c.headPitch) * k;
+  rig.head.rotation.set(-deg(c.headPitch), deg(c.headYaw), 0);
+  return true;
+}
+function updateLookAt(dt) {
+  const k = 1 - Math.exp(-8 * Math.max(0, dt));
+  let moved = false;
+  ['ian', 'david'].forEach((kind) => {
+    const c = state.chars[kind];
+    if (!c || !c.lookAt || c.lookAt === 'free') return;
+    if (!rigs[kind].root.visible) return;
+    if (lookAtAim(kind, k)) moved = true;
+  });
+  if (!moved) return;
+  const sc = state.chars[state.selected];
+  if (!sc) return;
+  const sy = $('#slHY'), sp = $('#slHP'), vy = $('#valHY'), vp = $('#valHP');
+  if (sy && document.activeElement !== sy) sy.value = String(Math.round(sc.headYaw));
+  if (sp && document.activeElement !== sp) sp.value = String(Math.round(sc.headPitch));
+  if (vy) vy.textContent = `${Math.round(sc.headYaw)}°`;
+  if (vp) vp.textContent = `${Math.round(sc.headPitch)}°`;
+}
+function snapLookAtNow() {
+  ['ian', 'david'].forEach((kind) => {
+    const c = state.chars[kind], rig = rigs[kind];
+    if (!c || !rig || !c.lookAt || c.lookAt === 'free') return;
+    rig.root.updateMatrixWorld(true);
+    lookAtAim(kind, 1);
+  });
+}
+function eyeLinePrompt() {
+  if (state.chars.ian.hidden && state.chars.david.hidden) return '';
+  const parts = [];
+  ['ian', 'david'].forEach((k) => {
+    const c = state.chars[k];
+    if (c.hidden) return;
+    const v = c.lookAt || 'free';
+    if (v === 'free') return;
+    if (v === 'other') {
+      const other = k === 'ian' ? 'david' : 'ian';
+      if (state.chars[other].hidden) return;
+      parts.push(`${NAME[k]} looking at ${NAME[other]}`);
+    } else if (v === 'camera') {
+      parts.push(`${NAME[k]} looking at the camera`);
+    } else if (v.startsWith('prop:')) {
+      const lab = lookAtLabel(k);
+      if (lab) parts.push(`${NAME[k]} looking at ${lab}`);
+    }
+  });
+  if (!parts.length) return '';
+  return `EYE-LINE: ${parts.join('; ')} — head and eyes hold on the target (keep this eyeline in the frame).`;
+}
+
+/* ── 5단계-B: 초점 전환 (Rack Focus) ── */
+function focusActive() { return state.focusTarget !== 'all' && state.dofStrength > 0.001; }
+function focusPrompt() {
+  const t = state.focusTarget, pct = Math.round(state.dofStrength * 100);
+  if (t === 'all' || pct <= 0) return 'FOCUS / DOF: deep focus — both characters and background stay sharp (no blur, no rack focus).';
+  if (t === 'bg') return `FOCUS / DOF: rack focus to the BACKGROUND — background sharp, foreground characters softly blurred (bokeh foreground, out-of-focus strength ${pct}%).`;
+  const nm = t === 'ian' ? 'IAN' : 'DAVID';
+  const other = t === 'ian' ? 'DAVID' : 'IAN';
+  return `FOCUS / DOF: shallow depth of field on ${nm} (background softly blurred). Rack focus: pull focus onto ${nm} — ${other} falls softly out of focus (out-of-focus strength ${pct}%).`;
+}
+function syncFocusUI() {
+  $$('#focusGroup [data-focus]').forEach((b) => b.classList.toggle('is-active', b.dataset.focus === state.focusTarget));
+  const pct = Math.round(state.dofStrength * 100);
+  const sl = $('#slDof'); if (sl && document.activeElement !== sl) sl.value = String(pct);
+  const vd = $('#valDof'); if (vd) vd.textContent = `${pct}%`;
+  const fi = $('#focusInfo');
+  if (fi) {
+    if (!focusActive()) fi.textContent = state.focusTarget === 'all' ? '전체 선명 — 딥 포커스(블러 없음).' : '아웃포커싱 강도 0% — 전체 선명과 같습니다.';
+    else fi.textContent = state.focusTarget === 'bg'
+      ? `초점: 배경 — 인물 쪽에 가벼운 블러 힌트 · 아웃포커싱 ${pct}% · 프롬프트 FOCUS / DOF (rack focus to the BACKGROUND)`
+      : `초점: ${FOCUS_TARGETS[state.focusTarget]} — 포커스 링 + 가벼운 CSS 블러 힌트(편집 화면 전용) · 아웃포커싱 ${pct}% · 프롬프트 FOCUS / DOF (shallow depth of field on ${state.focusTarget.toUpperCase()})`;
+  }
+}
+function setFocusTarget(target, opts = {}) {
+  const t = ['all', 'ian', 'david', 'bg'].includes(target) ? target : 'all';
+  state.focusTarget = t;
+  syncFocusUI(); syncUI(); refreshPrompt(); syncStageOverlays();
+  if (!opts.silent) toast(t === 'all' ? '초점: 전체 선명 (딥 포커스)' : `초점 전환: ${FOCUS_TARGETS[t]} — 아웃포커싱 ${Math.round(state.dofStrength * 100)}% · 프롬프트 FOCUS / DOF 반영`, 2100);
+  return t;
+}
+function setDofStrength(v, opts = {}) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return false;
+  state.dofStrength = clamp(n > 1 ? n / 100 : n, 0, 1);
+  syncFocusUI(); refreshPrompt(); syncStageOverlays();
+  return state.dofStrength;
+}
+function updateFocusOverlay(live) {
+  const vig = $('#dofVignette'), ring = $('#focusRing'), badge = $('#focusBadge');
+  const active = focusActive() && live && !(state.chars.ian.hidden && state.chars.david.hidden);
+  if (!active) {
+    if (vig) vig.hidden = true;
+    if (ring) ring.hidden = true;
+    if (badge) badge.hidden = true;
+    return;
+  }
+  const cR = canvas.getBoundingClientRect(), wR = stageWrap.getBoundingClientRect();
+  const bx = cR.left - wR.left, by = cR.top - wR.top;
+  const pct = Math.round(state.dofStrength * 100);
+  if (badge) {
+    badge.hidden = false;
+    badge.textContent = state.focusTarget === 'bg' ? `◎ Rack Focus: 배경 · 아웃포커싱 ${pct}%` : `◎ Rack Focus: ${FOCUS_TARGETS[state.focusTarget]} · 아웃포커싱 ${pct}%`;
+  }
+  camera.updateMatrixWorld();
+  const toScreen = (v) => {
+    v.project(camera);
+    return { x: v.x * 0.5 + 0.5, y: 0.5 - v.y * 0.5, z: v.z };
+  };
+  let cxPct = 50, cyPct = 50, showRing = false, ringX = 0, ringY = 0, ringW = 0, ringH = 0;
+  const v = _projA;
+  if (state.focusTarget === 'ian' || state.focusTarget === 'david') {
+    const k = state.focusTarget, c = state.chars[k], base = rigs[k].base;
+    const drop = (c.pose === 'sitting') ? (base.hipY - base.seatH) : 0;
+    v.set(c.x, base.hipY + base.torsoLen * 0.62 - drop, c.z); const mid = toScreen(v);
+    v.set(c.x, base.headY + 0.12 - drop, c.z); const top = toScreen(v);
+    v.set(c.x, 0.02, c.z); const bot = toScreen(v);
+    showRing = mid.z < 1 && Math.abs(mid.x - 0.5) <= 0.72;
+    cxPct = clamp(mid.x * 100, 4, 96); cyPct = clamp(mid.y * 100, 4, 96);
+    const hPx = Math.abs(bot.y - top.y) * cR.height * 1.55;
+    ringW = clamp(hPx * 0.52, 56, cR.width * 0.72);
+    ringH = clamp(hPx * 0.92, 80, cR.height * 0.94);
+    ringX = bx + clamp(mid.x, 0.02, 0.98) * cR.width;
+    ringY = by + clamp(mid.y, 0.02, 0.98) * cR.height;
+  } else {
+    const ic = state.chars.ian, dc = state.chars.david;
+    v.set((ic.x + dc.x) / 2, 1.15, (ic.z + dc.z) / 2); const mid = toScreen(v);
+    cxPct = clamp(mid.x * 100, 4, 96); cyPct = clamp(mid.y * 100, 4, 96);
+  }
+  if (ring) {
+    ring.hidden = !showRing;
+    if (showRing) {
+      ring.style.left = `${ringX.toFixed(1)}px`; ring.style.top = `${ringY.toFixed(1)}px`;
+      ring.style.width = `${ringW.toFixed(1)}px`; ring.style.height = `${ringH.toFixed(1)}px`;
+    }
+  }
+  if (vig) {
+    vig.hidden = false;
+    vig.classList.toggle('is-bg', state.focusTarget === 'bg');
+    vig.style.left = `${bx.toFixed(1)}px`; vig.style.top = `${by.toFixed(1)}px`;
+    vig.style.width = `${cR.width.toFixed(1)}px`; vig.style.height = `${cR.height.toFixed(1)}px`;
+    vig.style.setProperty('--dof-blur', `${(state.dofStrength * 4.2).toFixed(2)}px`);
+    vig.style.setProperty('--fx', `${cxPct.toFixed(1)}%`);
+    vig.style.setProperty('--fy', `${cyPct.toFixed(1)}%`);
+    vig.style.setProperty('--r0', state.focusTarget === 'bg' ? '12%' : '20%');
+    vig.style.setProperty('--r1', state.focusTarget === 'bg' ? '34%' : '46%');
+  }
+}
+
+/* ── 5단계-C: 180° 규칙 (카메라 축) ── */
+function axisState() {
+  const ic = state.chars.ian, dc = state.chars.david;
+  const vis = ['ian', 'david'].filter((k) => !state.chars[k].hidden && rigs[k].root.visible && !state.chars[k].gone);
+  if (vis.length < 2) return { active: false, crossed: false, side: 0, dist: 0, a: null, b: null };
+  const ax = dc.x, az = dc.z, bx = ic.x, bz = ic.z;   // 액션 라인: DAVID → IAN
+  const lx = bx - ax, lz = bz - az;
+  const len = Math.hypot(lx, lz);
+  if (len < 0.25) return { active: false, crossed: false, side: 0, dist: 0, a: { x: ax, z: az }, b: { x: bx, z: bz } };
+  const cx = camera.position.x, cz = camera.position.z;
+  const cross = lx * (cz - az) - lz * (cx - ax);
+  const dist = cross / len;   // 부호 있는 거리(m): + = 기준 쪽(1-07 정면) · - = 반대편(축 넘음)
+  const side = Math.abs(dist) < 0.12 ? 0 : (dist > 0 ? 1 : -1);
+  return { active: true, crossed: side === -1, side, dist: +dist.toFixed(3), a: { x: ax, z: az }, b: { x: bx, z: bz }, len };
+}
+function axisPrompt() {
+  const a = axisState();
+  if (!a.active || !a.crossed) return '';
+  return 'AXIS (180° rule): WARNING — the camera has crossed the action line (DAVID→IAN). Screen left/right is reversed vs the canon side (DAVID was LEFT, IAN RIGHT). Keep continuity or cut cleanly.';
+}
+function toggleAxisGuide(force) {
+  state.axisGuide = typeof force === 'boolean' ? force : !state.axisGuide;
+  syncUI(); syncStageOverlays();
+  toast(state.axisGuide ? '📐 180° 축 가이드선 켜짐 — 액션 라인(데이비드↔이안) 얇은 점선은 편집 화면에만 보이고 PNG/REC/WebM 캡처 중에는 숨겨집니다' : '📐 180° 축 가이드선 꺼짐', 2200);
+  return state.axisGuide;
+}
+function updateAxisOverlay(live) {
+  const a = axisState();
+  axisCtl.crossed = a.crossed; axisCtl.dist = a.dist;
+  const badge = $('#axisBadge'), svg = $('#axisLine'), info = $('#axisInfo');
+  const showBadge = a.active && a.crossed && live;
+  if (badge) badge.hidden = !showBadge;
+  const txt = !a.active ? '두 인물이 모두 보일 때 액션 라인이 계산됩니다.' : (a.crossed
+    ? '⚠ 카메라가 액션 라인 반대편으로 넘었습니다 (180° 규칙 위반) — 좌우 반전 주의'
+    : (a.side === 0 ? '카메라가 액션 라인 위에 거의 겹쳐 있습니다 — 살짝 옆으로 옮기세요' : '정상 — 카메라가 액션 라인의 기준 쪽(1-07 정면)에 있습니다.'));
+  if (info && axisCtl.infoText !== txt) { axisCtl.infoText = txt; info.textContent = txt; }
+  const showLine = a.active && !!state.axisGuide && live;
+  if (svg) {
+    // SVGElement 에는 HTML `hidden` 프로퍼티가 없어 속성으로 직접 숨긴다
+    if (showLine) { svg.removeAttribute('hidden'); svg.style.display = 'block'; }
+    else { svg.setAttribute('hidden', ''); svg.style.display = ''; }
+    if (showLine) {
+      const cR = canvas.getBoundingClientRect(), wR = stageWrap.getBoundingClientRect();
+      const bx = cR.left - wR.left, by = cR.top - wR.top;
+      svg.style.left = `${bx.toFixed(1)}px`; svg.style.top = `${by.toFixed(1)}px`;
+      svg.style.width = `${cR.width.toFixed(1)}px`; svg.style.height = `${cR.height.toFixed(1)}px`;
+      svg.setAttribute('viewBox', `0 0 ${cR.width.toFixed(1)} ${cR.height.toFixed(1)}`);
+      camera.updateMatrixWorld();
+      const proj = (x, z) => {
+        _projB.set(x, 0.02, z).project(camera);
+        return { x: (_projB.x * 0.5 + 0.5) * cR.width, y: (0.5 - _projB.y * 0.5) * cR.height };
+      };
+      const dx = (a.b.x - a.a.x) / (a.len || 1), dz = (a.b.z - a.a.z) / (a.len || 1);
+      const ext = 1.6;
+      const p0 = proj(a.a.x - dx * ext, a.a.z - dz * ext);
+      const p1 = proj(a.b.x + dx * ext, a.b.z + dz * ext);
+      const pd = proj(a.a.x, a.a.z), pi = proj(a.b.x, a.b.z);
+      const ln = document.getElementById('axisLineMain');
+      if (ln) { ln.setAttribute('x1', p0.x.toFixed(1)); ln.setAttribute('y1', p0.y.toFixed(1)); ln.setAttribute('x2', p1.x.toFixed(1)); ln.setAttribute('y2', p1.y.toFixed(1)); }
+      const dd = document.getElementById('axisDotD'), di = document.getElementById('axisDotI');
+      if (dd) { dd.setAttribute('cx', pd.x.toFixed(1)); dd.setAttribute('cy', pd.y.toFixed(1)); }
+      if (di) { di.setAttribute('cx', pi.x.toFixed(1)); di.setAttribute('cy', pi.y.toFixed(1)); }
+    }
+  }
+}
+
+/* ── 5단계-D: 한 장짜리 콘티 시트 PNG (최대 6컷 균등 샘플링 → 2D canvas 합성) ── */
+function pickEvenIdx(count, max) {
+  const n = Math.max(1, Math.min(count, max));
+  if (n === 1) return [0];
+  return Array.from({ length: n }, (_, i) => Math.round((i * (count - 1)) / (n - 1)));
+}
+function snapPart(s) { return { cam: { ...s.cam }, chars: { ian: { ...s.chars.ian }, david: { ...s.chars.david } } }; }
+function sheetNoteText() {
+  const n = ($('#shotNote')?.value || '').trim();
+  if (n) return n;
+  const cut = currentCut();
+  if (cut && cut.dialogue && cut.dialogue.line) {
+    const w = cut.dialogue.who === 'rene' ? 'RENEE' : (NAME[cut.dialogue.who] || cut.dialogue.who);
+    return `${w}: "${cut.dialogue.line}"`;
+  }
+  const sa = String(shotFields.single_action || '').trim();
+  if (sa) return sa;
+  return '';
+}
+function sheetShortKo(phrases) { return (phrases || []).slice(0, 2).join(' · '); }
+function sheetCuts() {
+  const note = sheetNoteText();
+  if (shoot.status === 'done' && recordedTake.frames.length) {
+    const fr = recordedTake.frames;
+    const idxs = pickEvenIdx(fr.length, SHEET_MAX);
+    const cuts = [];
+    let prev = null;
+    idxs.forEach((idx, i) => {
+      const f = fr[idx], snap = takeSnap(f);
+      let sum = '';
+      if (i === 0) {
+        const parts = [];
+        ['ian', 'david'].forEach((k) => { const c = f.chars[k]; if (c.gone) return; parts.push(`${KO_NAME[k]} ${POSE_KO[c.pose] || '서기'}`); });
+        sum = (parts.join(' · ') || '구도 유지') + ` · 카메라 ${Number(f.cam.radius).toFixed(1)}m`;
+      } else {
+        sum = sheetShortKo(motionPhrases(motionDelta(prev, snap)).ko);
+      }
+      if (!sum) sum = '구도 유지';
+      if (f.cutFromPrev) sum = '컷 전환 · ' + sum;
+      cuts.push({ n: i + 1, t: Number(f.t) || 0, summary: sum, note, apply: () => applyTakeAt(Number(f.t) || 0) });
+      prev = snap;
+    });
+    return { kind: 'take', label: '촬영본', cuts };
+  }
+  if (keyframes.length) {
+    const idxs = pickEvenIdx(keyframes.length, SHEET_MAX);
+    const cuts = [];
+    let prev = null;
+    idxs.forEach((idx, i) => {
+      const kf = keyframes[idx];
+      let sum = '';
+      if (prev) sum = sheetShortKo(motionPhrases(motionDelta(prev, kf.snap)).ko);
+      if (!sum) sum = `기준 구도 · ${SETS[kf.snap.set]?.short || kf.snap.set || ''} · 카메라 ${Number(kf.snap.cam.radius).toFixed(1)}m`;
+      cuts.push({ n: i + 1, t: Number(kf.t) || 0, summary: sum, note, apply: () => applyKeyframeToStage(kf) });
+      prev = kf.snap;
+    });
+    return { kind: 'keyframes', label: '키프레임 타임라인', cuts };
+  }
+  const list = [];
+  const endT = timelineDuration() > 0 ? timelineDuration() : 1.0;
+  if (slots.start) list.push({ label: '시작', t: 0, snap: slots.start });
+  if (slots.end) list.push({ label: '끝', t: slots.start ? endT : 0, snap: slots.end });
+  if (!list.length) return null;
+  const cuts = [];
+  list.forEach((s, i) => {
+    let sum = `${s.label} 구도 · ${CAM_PRESETS[s.snap.cameraPreset]?.label || '사용자 시점'} · ${LIGHTS[s.snap.light]?.short || ''}`;
+    if (i > 0) {
+      const ph = motionPhrases(motionDelta(snapPart(list[0].snap), snapPart(s.snap))).ko;
+      if (ph.length) sum = sheetShortKo(ph);
+    }
+    cuts.push({ n: i + 1, t: s.t, summary: sum, note, apply: () => restore(s.snap) });
+  });
+  return { kind: 'slots', label: '시작/끝 구도', cuts };
+}
+function sheetSourceInfo() {
+  if (shoot.status === 'done' && recordedTake.frames.length) return `촬영본 ${recordedTake.duration.toFixed(1)}s (${recordedTake.frames.length}프레임) → 최대 ${SHEET_MAX}컷 균등 샘플링`;
+  if (keyframes.length) return `키프레임 ${keyframes.length}개 (총 ${timelineDuration().toFixed(1)}s) → 최대 ${SHEET_MAX}컷 균등 샘플링`;
+  const n = (slots.start ? 1 : 0) + (slots.end ? 1 : 0);
+  if (n) return `시작/끝 구도 ${n}컷`;
+  return '소스 없음 — 촬영본([● 촬영 시작]→[■ 정지]) · 키프레임 2개 이상 · [● 시작 저장]/[● 끝 저장] 중 하나를 먼저 만드세요';
+}
+function drawWrappedText(g, text, x, y, maxW, lineH, maxLines) {
+  const chars = Array.from(String(text == null ? '' : text));
+  let line = '', lines = [];
+  const pushLine = () => { lines.push(line); line = ''; };
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    if (ch === '\n') { pushLine(); continue; }
+    const next = line + ch;
+    if (g.measureText(next).width > maxW && line) {
+      const sp = line.lastIndexOf(' ');
+      if (sp > line.length * 0.45 && /[A-Za-z0-9]/.test(ch)) {
+        const carry = line.slice(sp + 1); lines.push(line.slice(0, sp)); line = carry + ch;
+      } else { pushLine(); line = ch; }
+    } else line = next;
+  }
+  if (line) lines.push(line);
+  if (lines.length > maxLines) {
+    lines = lines.slice(0, maxLines);
+    let last = lines[maxLines - 1];
+    while (last.length > 1 && g.measureText(last + '…').width > maxW) last = last.slice(0, -1);
+    lines[maxLines - 1] = last + '…';
+  }
+  lines.forEach((ln, i) => g.fillText(ln, x, y + i * lineH));
+  return lines.length;
+}
+function roundRectPath(g, x, y, w, h, r) {
+  const rr2 = Math.min(r, w / 2, h / 2);
+  g.beginPath(); g.moveTo(x + rr2, y);
+  g.lineTo(x + w - rr2, y); g.quadraticCurveTo(x + w, y, x + w, y + rr2);
+  g.lineTo(x + w, y + h - rr2); g.quadraticCurveTo(x + w, y + h, x + w - rr2, y + h);
+  g.lineTo(x + rr2, y + h); g.quadraticCurveTo(x, y + h, x, y + h - rr2);
+  g.lineTo(x, y + rr2); g.quadraticCurveTo(x, y, x + rr2, y); g.closePath();
+}
+function buildContiSheetCanvas(frames, cuts, meta) {
+  const n = cuts.length;
+  const cols = n <= 2 ? 2 : 3;
+  const rows = Math.max(1, Math.ceil(n / cols));
+  const W = SHEET_W;
+  const M = 28, GAP = 18, HEAD = 78, CAP = 104;
+  const cellW = Math.floor((W - M * 2 - GAP * (cols - 1)) / cols);
+  const cellH = Math.round((cellW * 9) / 16);
+  const rowH = cellH + CAP;
+  const H = HEAD + rows * rowH + (rows - 1) * GAP + M;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  const FONT = '"Noto Sans CJK KR","Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif';
+  g.fillStyle = '#120a12'; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(255,255,255,0.025)';
+  for (let yy = HEAD; yy < H; yy += 24) for (let xx = (Math.round(yy / 24) % 2) * 12; xx < W; xx += 24) g.fillRect(xx, yy, 2, 2);
+  const grad = g.createLinearGradient(0, 0, 0, HEAD);
+  grad.addColorStop(0, '#34172b'); grad.addColorStop(1, '#170c15');
+  g.fillStyle = grad; g.fillRect(0, 0, W, HEAD);
+  g.fillStyle = '#e05a8e'; g.fillRect(0, HEAD - 2, W, 2);
+  g.textBaseline = 'middle'; g.textAlign = 'left';
+  g.fillStyle = '#ffd9a6'; g.font = `800 27px ${FONT}`;
+  g.fillText('잔여세상 콘티 시트', M, HEAD / 2);
+  const tw = g.measureText('잔여세상 콘티 시트').width;
+  g.fillStyle = '#ff8fb8'; g.font = `700 14px ${FONT}`;
+  g.fillText(`CONTINUITY SHEET · ${meta.cuts.length} CUTS · ${meta.label}`, M + tw + 18, HEAD / 2 + 2);
+  g.textAlign = 'right'; g.fillStyle = '#c9a7bd'; g.font = `500 13px ${FONT}`;
+  g.fillText(`${meta.setShort} · ${meta.lightShort} · ${meta.timeText} · ${meta.camLabel} · ${meta.stamp}`, W - M, HEAD / 2);
+  g.textAlign = 'left';
+  cuts.forEach((c, i) => {
+    const r = Math.floor(i / cols), col = i % cols;
+    const inRow = Math.min(cols, n - r * cols);
+    const rowW = inRow * cellW + (inRow - 1) * GAP;
+    const x0 = M + Math.floor((W - M * 2 - rowW) / 2);
+    const x = x0 + col * (cellW + GAP);
+    const y = HEAD + 16 + r * (rowH + GAP);
+    g.save(); roundRectPath(g, x, y, cellW, cellH, 12); g.clip();
+    if (frames[i]) g.drawImage(frames[i], x, y, cellW, cellH);
+    else { g.fillStyle = '#0c070c'; g.fillRect(x, y, cellW, cellH); }
+    const bg2 = g.createLinearGradient(0, y, 0, y + cellH);
+    bg2.addColorStop(0, 'rgba(0,0,0,0.30)'); bg2.addColorStop(0.25, 'rgba(0,0,0,0)'); bg2.addColorStop(0.75, 'rgba(0,0,0,0)'); bg2.addColorStop(1, 'rgba(0,0,0,0.36)');
+    g.fillStyle = bg2; g.fillRect(x, y, cellW, cellH);
+    g.restore();
+    roundRectPath(g, x, y, cellW, cellH, 12);
+    g.strokeStyle = '#5a3349'; g.lineWidth = 2; g.stroke();
+    roundRectPath(g, x + 9, y + 9, 76, 27, 9); g.fillStyle = 'rgba(224,90,142,0.94)'; g.fill();
+    g.fillStyle = '#fff'; g.font = `800 14px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(`CUT ${c.n}`, x + 9 + 38, y + 9 + 14);
+    roundRectPath(g, x + cellW - 78, y + 9, 69, 27, 9); g.fillStyle = 'rgba(12,7,12,0.82)'; g.fill();
+    g.fillStyle = '#ffe8f1'; g.font = `700 13.5px ${FONT}`;
+    g.fillText(`${Number(c.t).toFixed(1)}s`, x + cellW - 78 + 34.5, y + 9 + 14);
+    g.textAlign = 'left';
+    const cy = y + cellH + 8;
+    g.fillStyle = '#ffd9a6'; g.font = `800 15px ${FONT}`;
+    g.fillText(`#${c.n} · ${Number(c.t).toFixed(1)}s`, x + 2, cy + 9);
+    g.fillStyle = '#f3e9ec'; g.font = `600 13.5px ${FONT}`;
+    const used = drawWrappedText(g, c.summary || '—', x + 2, cy + 30, cellW - 4, 18, 2);
+    g.fillStyle = '#b79aa8'; g.font = `500 12px ${FONT}`;
+    drawWrappedText(g, '대사/메모: ' + (c.note || '—'), x + 2, cy + 30 + used * 18 + 4, cellW - 4, 16, 1);
+  });
+  return cv;
+}
+async function saveContiSheet() {
+  if (capturing || takeRec.active || playback.recording) { toast('캡처·녹화 중에는 콘티 시트를 만들 수 없어요 — 끝난 뒤 다시 눌러 주세요', 2000); return null; }
+  const src = sheetCuts();
+  if (!src || !src.cuts.length) { toast(sheetSourceInfo(), 3000); return null; }
+  const before = snapshot();
+  const meta = {
+    setShort: SETS[state.set]?.short || state.set, lightShort: LIGHTS[state.light]?.short || state.light,
+    timeText: `${fmtHour(state.timeHour)} ${timeNameKo(state.timeHour)}`, camLabel: camLabel(), stamp: stamp()
+  };
+  capturing = true;
+  const prevDpr = renderer.getPixelRatio();
+  setGuidesVisible(false);
+  document.body.classList.add('is-capturing');
+  updateCharPad(); updatePropLabels();
+  const frames = [];
+  let sheet = null;
+  try {
+    renderer.setPixelRatio(1); renderer.setSize(PNG_W, PNG_H, false);
+    src.cuts.forEach((c) => {
+      c.apply();
+      ['ian', 'david'].forEach((k) => {
+        const rig = rigs[k];
+        rig.cur = JSON.parse(JSON.stringify(rig.tgt));
+        applyRigFrame(rig, state.chars[k]);
+        rig.root.updateMatrixWorld(true);
+      });
+      snapLookAtNow();
+      ['ian', 'david'].forEach((k) => syncCharOpacity(k));
+      updateCameraFromState();
+      renderer.render(scene, camera);
+      const tmp = document.createElement('canvas'); tmp.width = PNG_W; tmp.height = PNG_H;
+      const tg = tmp.getContext('2d');
+      const lutCss = (LUTS[state.lut] || LUTS.none).css || '';
+      if (lutCss) tg.filter = lutCss;
+      tg.drawImage(canvas, 0, 0, PNG_W, PNG_H);
+      frames.push(tmp);
+    });
+    sheet = buildContiSheetCanvas(frames, src.cuts, { ...meta, cuts: src.cuts, label: src.label });
+    frames.forEach((fc) => { try { fc.width = 0; fc.height = 0; } catch (e) { /* ignore */ } });   // 합성 후 프레임 캔버스 메모리 해제
+  } catch (e) {
+    sheet = null;
+  } finally {
+    restore(before);
+    ['ian', 'david'].forEach((k) => syncCharOpacity(k));
+    renderer.setPixelRatio(prevDpr);
+    renderer.setSize(cssW, cssH, false);
+    updateCameraFromState();
+    renderer.render(scene, camera);
+    setGuidesVisible(true);
+    document.body.classList.remove('is-capturing');
+    capturing = false;
+    updateCharPad(); updatePropLabels(); syncUI(); refreshPrompt();
+  }
+  if (!sheet) { toast('콘티 시트를 만들지 못했어요 — 다시 시도해 주세요', 2200); return null; }
+  const sheetW = sheet.width, sheetH = sheet.height;
+  const name = `zanyeo_conti_sheet_${state.set}_${src.kind}_${src.cuts.length}cuts_${stamp()}_${sheetW}x${sheetH}.png`;
+  let blob = null;
+  try { blob = await new Promise((res) => sheet.toBlob(res, 'image/png')); } catch (e) { blob = null; }
+  try { sheet.width = 0; sheet.height = 0; } catch (e) { /* 한 장 합성용 캔버스 해제 */ }
+  if (!blob) { toast('콘티 시트 PNG 생성 실패 — 다시 눌러 주세요', 2200); return null; }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 8000);
+  sheetCtl.last = { name, width: sheetW, height: sheetH, cuts: src.cuts.length, kind: src.kind, label: src.label, bytes: blob.size, summaries: src.cuts.map((c) => c.summary) };
+  toast(`🖼 콘티 시트 PNG 저장 (${sheetW}×${sheetH} · ${src.cuts.length}컷 · ${src.label}): ${name}`, 3000);
+  return name;
+}
+
+/* ── 5단계-E: 깊이맵 Depth PNG (MeshDepthMaterial · 흰색=가까움 / 검은색=멀음) ── */
+function depthMaterial() {
+  if (depthCtl.mat) return depthCtl.mat;
+  const mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking });
+  const near = depthCtl.near, far = depthCtl.far;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uDepthNear = { value: near };
+    shader.uniforms.uDepthFar = { value: far };
+    shader.uniforms.uCamNear = { value: camera.near };
+    shader.uniforms.uCamFar = { value: camera.far };
+    // fragCoordZ 는 카메라의 실제 near/far(0.05·120) 기준 원근 깊이 → 먼저 시야 거리(m)로 선형화한 뒤
+    // 우리가 쓰는 [near, far] 구간으로 다시 정규화해 1-dNorm (흰색=가까움 / 검은색=멀음)으로 출력한다.
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'uniform float uDepthNear;\nuniform float uDepthFar;\nuniform float uCamNear;\nuniform float uCamFar;\nvoid main() {')
+      .replace('gl_FragColor = vec4( vec3( 1.0 - fragCoordZ ), opacity );',
+        'float zView = -perspectiveDepthToViewZ( fragCoordZ, uCamNear, uCamFar );\n\t\tfloat dNorm = clamp( ( zView - uDepthNear ) / ( uDepthFar - uDepthNear ), 0.0, 1.0 );\n\t\tgl_FragColor = vec4( vec3( 1.0 - dNorm ), 1.0 );');
+  };
+  mat.customProgramCacheKey = () => 'zanyeo-depth-' + near + '-' + far + '-' + camera.near + '-' + camera.far;
+  depthCtl.mat = mat;
+  return mat;
+}
+function depthFrameCanvas(w, h) {
+  const prevBg = scene.background, prevFog = scene.fog, prevOverride = scene.overrideMaterial;
+  const prevSel = selRing.visible, prevBox = propBox.visible, prevBack = backdropMesh.visible;
+  const prevDpr = renderer.getPixelRatio();
+  try {
+    if (!depthCtl.black) depthCtl.black = new THREE.Color(0x000000);
+    scene.background = depthCtl.black;
+    scene.fog = null;
+    scene.overrideMaterial = depthMaterial();
+    selRing.visible = false; propBox.visible = false; backdropMesh.visible = false;
+    renderer.setPixelRatio(1);
+    renderer.setSize(w, h, false);
+    updateCameraFromState();
+    renderer.render(scene, camera);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').drawImage(canvas, 0, 0, w, h);
+    return c;
+  } finally {
+    scene.background = prevBg; scene.fog = prevFog; scene.overrideMaterial = prevOverride;
+    selRing.visible = prevSel; propBox.visible = prevBox; backdropMesh.visible = prevBack;
+    renderer.setPixelRatio(prevDpr);
+    renderer.setSize(cssW, cssH, false);
+    updateCameraFromState();
+    renderer.render(scene, camera);
+  }
+}
+async function saveDepthPng() {
+  if (capturing || takeRec.active || playback.recording) { toast('캡처·녹화 중에는 Depth PNG를 저장할 수 없어요 — 끝난 뒤 다시 눌러 주세요', 2000); return null; }
+  capturing = true;
+  setGuidesVisible(false);
+  document.body.classList.add('is-capturing');
+  updateCharPad(); updatePropLabels();
+  let c = null, err = null;
+  try { c = depthFrameCanvas(PNG_W, PNG_H); }
+  catch (e) { err = e; c = null; }
+  finally {
+    setGuidesVisible(true);
+    document.body.classList.remove('is-capturing');
+    capturing = false;
+    updateCharPad(); updatePropLabels();
+  }
+  if (!c) { toast('Depth PNG를 만들지 못했어요: ' + ((err && err.message) || err || '알 수 없는 오류'), 2400); return null; }
+  const name = `zanyeo_depth_${state.set}_${stamp()}_${PNG_W}x${PNG_H}.png`;
+  let blob = null;
+  try { blob = await new Promise((res) => c.toBlob(res, 'image/png')); } catch (e) { blob = null; }
+  try { c.width = 0; c.height = 0; } catch (e) { /* 캡처 캔버스 해제 */ }
+  if (!blob) { toast('Depth PNG 생성 실패 — 다시 눌러 주세요', 2200); return null; }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 8000);
+  depthCtl.last = { name, width: PNG_W, height: PNG_H, bytes: blob.size };
+  toast(`🗺 Depth PNG 저장 (${PNG_W}×${PNG_H} 흑백 — 흰색=가까움 / 검은색=멀음 · ControlNet Depth/ComfyUI용): ${name}`, 3000);
+  return name;
+}
+
+/* ── 5단계-F: 실시간 송출 (외부 GPU / Colab 연동용 WebSocket) — 자동 접속 없음, [연결] 클릭 시에만 ── */
+function wsFpsValue() { const v = Number(($('#wsFps')?.value) || 2); return clamp(Number.isFinite(v) ? v : 2, 1, 3); }
+function wsStatusText() {
+  if (wsCtl.status === 'connected') return `연결됨 — ${wsCtl.url} · ${wsFpsValue()} fps 깊이맵 송신 중 (보낸 프레임 ${wsCtl.framesSent}${wsCtl.framesRecv ? ` · 받은 미리보기 ${wsCtl.framesRecv}` : ''})`;
+  if (wsCtl.status === 'connecting') return `연결 중… ${wsCtl.url}`;
+  if (wsCtl.status === 'error') return `연결 실패 — ${wsCtl.lastError || '서버 응답 없음'} · ${WS_DEFAULT_STATUS}`;
+  return WS_DEFAULT_STATUS;
+}
+function syncWsUI() {
+  wsCtl.connected = wsCtl.status === 'connected';
+  const st = $('#wsStatus');
+  if (st) { st.textContent = wsStatusText(); st.classList.toggle('is-ok', wsCtl.status === 'connected'); st.classList.toggle('is-err', wsCtl.status === 'error'); }
+  const bc = $('#btnWsConnect'), bd = $('#btnWsDisconnect');
+  if (bc) { bc.disabled = wsCtl.status === 'connecting' || wsCtl.status === 'connected'; bc.textContent = wsCtl.status === 'connecting' ? '연결 중…' : (wsCtl.status === 'connected' ? '연결됨' : '연결'); }
+  if (bd) bd.disabled = wsCtl.status !== 'connected' && wsCtl.status !== 'connecting';
+  const box = $('#wsPreviewBox'), img = $('#wsPreview'), cap = $('#wsPreviewCap');
+  const showPrev = !!(wsCtl.previewSrc && wsCtl.framesRecv > 0);
+  if (box) box.hidden = !showPrev;
+  if (img) img.hidden = !showPrev;
+  if (cap) cap.textContent = showPrev ? `실사 미리보기 (외부 GPU · 받은 프레임 ${wsCtl.framesRecv})` : '실사 미리보기 (외부 GPU)';
+}
+function validWsUrl(raw) {
+  try {
+    const u = new URL(raw);
+    if (u.protocol === 'wss:') return true;
+    if (u.protocol === 'ws:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost')) return true;
+    return false;
+  } catch (e) { return false; }
+}
+function wsConnect() {
+  const raw = String(($('#wsUrl')?.value) || '').trim();
+  if (!raw) { wsCtl.status = 'error'; wsCtl.lastError = 'WebSocket 주소를 입력하세요 (예: ws://127.0.0.1:8765 또는 wss://…)'; syncWsUI(); toast('WebSocket 주소를 입력해 주세요 — 예: ws://127.0.0.1:8765', 2200); return false; }
+  if (!validWsUrl(raw)) { wsCtl.status = 'error'; wsCtl.lastError = 'ws:// 는 127.0.0.1 · localhost만 허용합니다 (원격 서버는 wss://)'; syncWsUI(); toast('주소 확인: ws:// 는 127.0.0.1 · localhost만, 원격 서버는 wss:// 주소를 쓰세요', 2600); return false; }
+  if (wsCtl.ws) wsDisconnect(true);
+  if (typeof WebSocket === 'undefined') { wsCtl.status = 'error'; wsCtl.lastError = '이 브라우저는 WebSocket을 지원하지 않습니다'; syncWsUI(); return false; }
+  wsCtl.url = raw; wsCtl.status = 'connecting'; wsCtl.lastError = ''; wsCtl.framesSent = 0; wsCtl.framesRecv = 0; wsCtl.lastSend = 0; wsCtl.previewSrc = '';
+  let ws;
+  try { ws = new WebSocket(raw); ws.binaryType = 'blob'; }
+  catch (e) { wsCtl.status = 'error'; wsCtl.lastError = 'WebSocket 생성 실패: ' + ((e && e.message) || e); syncWsUI(); return false; }
+  wsCtl.ws = ws;
+  syncWsUI();
+  ws.onopen = () => {
+    if (wsCtl.ws !== ws) return;
+    wsCtl.status = 'connected'; wsCtl.lastSend = 0;
+    syncWsUI();
+    toast('📡 실시간 송출 연결됨 — 깊이맵을 주기적으로 보냅니다 (자동 접속 아님 · [연결] 클릭으로만 시작)', 2400);
+  };
+  ws.onmessage = (ev) => { if (wsCtl.ws !== ws) return; handleWsMessage(ev.data); };
+  ws.onerror = () => { if (wsCtl.ws !== ws) return; if (wsCtl.lastError === '') wsCtl.lastError = '연결 오류 — 서버가 없거나 주소·포트가 다릅니다'; };
+  ws.onclose = () => {
+    if (wsCtl.ws !== ws) return;
+    const wasConn = wsCtl.status === 'connected';
+    wsCtl.ws = null;
+    wsCtl.status = 'error';
+    if (wasConn) wsCtl.lastError = '연결이 끊겼습니다';
+    else if (!wsCtl.lastError) wsCtl.lastError = '연결할 수 없습니다 — 서버가 없거나 주소·포트가 다릅니다';
+    syncWsUI();
+  };
+  return true;
+}
+function wsDisconnect(silent = false) {
+  const ws = wsCtl.ws; wsCtl.ws = null;
+  wsCtl.status = 'disconnected'; wsCtl.lastError = ''; wsCtl.connected = false;
+  if (ws) { ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null; try { ws.close(); } catch (e) { /* ignore */ } }
+  syncWsUI();
+  if (!silent) toast('📡 실시간 송출 연결 해제', 1600);
+}
+function setWsPreview(src, revoke = false) {
+  const img = $('#wsPreview');
+  if (!img) return;
+  if (wsCtl.previewUrl && wsCtl.previewUrl !== src && wsCtl.previewUrl.startsWith('blob:')) { try { URL.revokeObjectURL(wsCtl.previewUrl); } catch (e) { /* ignore */ } }
+  wsCtl.previewUrl = revoke ? src : '';
+  wsCtl.previewSrc = src;
+  img.src = src; img.hidden = false;
+  wsCtl.framesRecv += 1;
+  syncWsUI();
+}
+function handleWsMessage(data) {
+  try {
+    if (typeof data === 'string') {
+      let img = '';
+      if (data.startsWith('data:image/')) img = data;
+      else {
+        const obj = JSON.parse(data);
+        const cand = obj && (obj.image || obj.preview || obj.data || obj.result);
+        if (typeof cand === 'string' && cand.startsWith('data:image/')) img = cand;
+      }
+      if (img) setWsPreview(img);
+    } else if (typeof Blob !== 'undefined' && data instanceof Blob && /^image\//.test(data.type || '')) {
+      setWsPreview(URL.createObjectURL(data), true);
+    } else if (data instanceof ArrayBuffer) {
+      setWsPreview(URL.createObjectURL(new Blob([data], { type: 'image/png' })), true);
+    }
+  } catch (e) { /* 외부 서버 메시지 형식 오류는 조용히 무시한다 */ }
+}
+function sendDepthFrameNow(now = performance.now()) {
+  const ws = wsCtl.ws;
+  if (!ws || ws.readyState !== 1) return false;
+  if (capturing || takeRec.active || playback.recording || shoot.replaying) return false;
+  let dataUrl = '', cv = null;
+  try { cv = depthFrameCanvas(640, 360); dataUrl = cv.toDataURL('image/png'); }
+  catch (e) { wsCtl.lastError = '깊이맵 생성 실패: ' + ((e && e.message) || e); return false; }
+  finally { if (cv) { try { cv.width = 0; cv.height = 0; } catch (e) { /* ignore */ } } }
+  try {
+    ws.send(JSON.stringify({ type: 'depth', mime: 'image/png', width: 640, height: 360, fps: wsFpsValue(), t: +(now / 1000).toFixed(2), data: dataUrl }));
+  } catch (e) { wsCtl.lastError = '전송 실패: ' + ((e && e.message) || e); return false; }
+  wsCtl.framesSent += 1; wsCtl.lastSend = now;
+  return true;
+}
+function updateWsStream(now) {
+  if (!wsCtl.ws || wsCtl.ws.readyState !== 1 || wsCtl.status !== 'connected') return;
+  const fps = wsFpsValue();
+  if (now - wsCtl.lastSend >= 1000 / fps - 20) {
+    sendDepthFrameNow(now);
+    if (now - (wsCtl.uiAt || 0) >= 400) { wsCtl.uiAt = now; syncWsUI(); }
+  }
+}
+
+// ── 5단계 배선 ──
+$('#lookAtGroup').addEventListener('click', (e) => { const b = e.target.closest('[data-lookat]'); if (b) setLookAt(state.selected, b.dataset.lookat); });
+$('#lookAtPropGroup').addEventListener('click', (e) => { const b = e.target.closest('[data-lookat]'); if (b) setLookAt(state.selected, b.dataset.lookat); });
+$('#padLookAt').addEventListener('change', (e) => { setLookAt(state.selected, e.target.value); });
+$('#focusGroup').addEventListener('click', (e) => { const b = e.target.closest('[data-focus]'); if (b) setFocusTarget(b.dataset.focus); });
+$('#slDof').addEventListener('input', (e) => { setDofStrength(parseFloat(e.target.value) / 100); });
+$$('[data-toggle="axis"]').forEach((b) => b.addEventListener('click', () => toggleAxisGuide()));
+$('#btnSheet').addEventListener('click', saveContiSheet);
+$('#btnSheet2').addEventListener('click', saveContiSheet);
+$('#btnDepth').addEventListener('click', saveDepthPng);
+$('#btnDepth2').addEventListener('click', saveDepthPng);
+$('#btnWsConnect').addEventListener('click', wsConnect);
+$('#btnWsDisconnect').addEventListener('click', () => wsDisconnect());
+$('#wsFps').addEventListener('change', () => { wsCtl.uiAt = 0; syncWsUI(); });
+
+/* ─────────────────────────────────────────────────────────────
    13. 크기 조절(16:9 무대) · 애니메이션 루프
    ───────────────────────────────────────────────────────────── */
 let cssW = 1280, cssH = 720;
@@ -4825,6 +5659,11 @@ function tick(now) {
     syncCharOpacity(kind);
   });
 
+  // 5단계: Look-At 시선 타깃 — 렌더 루프에서 고개(headYaw·headPitch)를 부드럽게 실시간 추적
+  // (다시보기·WebM 저장·타임라인 재생/REC 중에는 기록된 고개 값을 그대로 재생한다)
+  const liveLook = !capturing && !shoot.replaying && !takeRec.active && !(playback.playing || playback.recording);
+  if (liveLook) updateLookAt(dt);
+
   const sc = state.chars[state.selected];
   selRing.position.set(sc.x, 0.015, sc.z);
   selRing.material.opacity = 0.55 + 0.3 * Math.sin(now * 0.004);
@@ -4836,6 +5675,7 @@ function tick(now) {
   syncStageOverlays();
   if (capturing) { updatePropHelper(); }
   renderer.render(scene, camera);
+  updateWsStream(now);   // 5단계: 실시간 송출 — [연결]된 경우에만 설정 fps로 Depth 프레임 전송
   requestAnimationFrame(tick);
 }
 
@@ -4865,6 +5705,7 @@ renderKeyframes();
 updatePlayUI();
 ensureCharRuntime(state.chars.ian); ensureCharRuntime(state.chars.david);
 updateShootUI(); updateTakeSummary(); updateCharPad();
+renderLookAtOptions(); syncFocusUI(); syncWsUI();   // 5단계: 시선 타깃 · Rack Focus · 실시간 송출 UI 초기화
 resizeStage();
 syncStageOverlays();
 syncUI();
@@ -4919,5 +5760,13 @@ window.__studio = {
   applyLut, lutPrompt, lensFov, setLens, lensPrompt, startCamMove, updateCamMove, stopCamMove,
   setCharHidden, toggleCharHidden, toggleBackgroundOnly, charactersPrompt, scenePresetPrompt, presetProps, applyScenePreset, renderScenePresets,
   layoutStageOverlays, syncStageOverlays, toggleThirds, captureOnionFrame, toggleOnion,
-  inNndFrame, currentPromptText, sendPromptToNnd
+  inNndFrame, currentPromptText, sendPromptToNnd,
+  // 5단계: 광학(Look-At · Rack Focus · 180° 축) · 콘티 시트 · Depth PNG · 실시간 송출(WebSocket)
+  FOCUS_TARGETS, SHEET_W, SHEET_MAX, axisCtl, sheetCtl, depthCtl, wsCtl, WS_DEFAULT_STATUS,
+  renderLookAtOptions, lookAtLabel, syncLookAtUI, setLookAt, lookAtTargetPos, lookAtAim, updateLookAt, snapLookAtNow, eyeLinePrompt,
+  focusActive, focusPrompt, syncFocusUI, setFocusTarget, setDofStrength, updateFocusOverlay,
+  axisState, axisPrompt, toggleAxisGuide, updateAxisOverlay,
+  pickEvenIdx, sheetNoteText, sheetCuts, sheetSourceInfo, drawWrappedText, buildContiSheetCanvas, saveContiSheet,
+  depthMaterial, depthFrameCanvas, saveDepthPng,
+  wsFpsValue, wsStatusText, syncWsUI, validWsUrl, wsConnect, wsDisconnect, setWsPreview, handleWsMessage, sendDepthFrameNow, updateWsStream
 };

@@ -41,6 +41,17 @@
       <span class="gl v v1"></span><span class="gl v v2"></span><span class="gl h h1"></span><span class="gl h h2"></span>
     </div>
 
+    <!-- 5단계: Rack Focus 편집 힌트(가벼운 CSS 블러·포커스 링·배지) + 180° 축 가이드선/경고 배지 — PNG/REC/WebM 캡처 중 자동 숨김 -->
+    <div id="dofVignette" class="dof-vignette" aria-hidden="true" hidden></div>
+    <div id="focusRing" class="focus-ring" aria-hidden="true" hidden></div>
+    <div id="focusBadge" class="focus-badge" hidden aria-live="off">◎ Rack Focus</div>
+    <svg id="axisLine" class="axis-line" aria-hidden="true" hidden>
+      <line id="axisLineMain" x1="0" y1="0" x2="0" y2="0"></line>
+      <circle id="axisDotD" cx="0" cy="0" r="5"></circle>
+      <circle id="axisDotI" cx="0" cy="0" r="5"></circle>
+    </svg>
+    <div id="axisBadge" class="axis-badge" role="status" aria-live="polite" hidden>⚠ 180° 축 넘음 (좌우 반전 주의)</div>
+
     <!-- 3단계: 캐릭터 클릭 미니 방향키·행동 패드 (PNG/WebM 캡처 중에는 자동 숨김) -->
     <div id="charPad" class="char-pad" hidden aria-label="캐릭터 조작 패드">
       <div class="pad-head">
@@ -66,6 +77,10 @@
           <button class="pad-btn act" data-act="run" type="button">달리기</button>
           <button class="pad-btn act exit" data-act="exit" type="button">퇴장</button>
         </div>
+        <label class="pad-look" title="선택한 인물의 시선 타깃 — 고개가 렌더 루프에서 실시간으로 따라갑니다">
+          <span>시선 대상</span>
+          <select id="padLookAt" aria-label="시선 대상"></select>
+        </label>
         <button id="padHide" class="pad-btn pad-hide" data-pad-hide type="button" aria-pressed="false" title="선택한 인물 숨기기 / 보이기">이안 숨기기</button>
       </div>
     </div>
@@ -125,6 +140,10 @@
       <button id="chipThirds" class="chip toggle-chip" data-toggle="thirds" type="button" aria-pressed="false" title="삼분할 구도 가이드선">⊞ 삼분할</button>
       <button id="chipOnion" class="chip toggle-chip" data-toggle="onion" type="button" aria-pressed="false" title="어니언 스킨 — 이전 컷 잔상 겹쳐 보기">👻 어니언</button>
       <button id="timeBadge" class="chip time-badge" type="button" title="24시간 시간대 시계 — 조명·세트 탭 열기">🕒 18:00 노을</button>
+      <!-- 5단계: 한 장 콘티 시트 · Depth PNG · 180° 축 가이드 토글 -->
+      <button id="btnSheet2" class="chip accent" type="button" title="한 장짜리 콘티 시트 PNG (최대 6컷 균등 샘플링 · 1440px 가로)">🖼 콘티 시트</button>
+      <button id="btnDepth2" class="chip" type="button" title="흑백 깊이맵 Depth PNG 저장 (흰색=가까움 / 검은색=멀음 · 1280×720)">🗺 Depth PNG</button>
+      <button id="chipAxis" class="chip toggle-chip" data-toggle="axis" type="button" aria-pressed="false" title="180° 축(액션 라인) 가이드선 표시/숨김">📐 축 토글</button>
     </div>
 
     <div class="dock-head">
@@ -160,6 +179,20 @@
             <button class="chip vis-chip" data-vis="david" type="button" aria-pressed="false">👁 데이비드</button>
             <button class="chip vis-chip" data-vis="both" type="button" aria-pressed="false">배경만</button>
           </div>
+        </div>
+
+        <!-- 5단계: 시선 타깃 고정(Look-At) -->
+        <div class="group look-group">
+          <div class="group-title">시선 타깃 고정 (Look-At) <small>고르면 선택한 인물의 고개(headYaw·headPitch)가 렌더 루프에서 대상의 3D 좌표를 부드럽게 따라갑니다 · 프롬프트에 EYE-LINE: IAN looking at DAVID 자동 반영 · 방향키 패드에도 같은 선택이 있어요</small></div>
+          <div class="row" id="lookAtGroup" role="group" aria-label="시선 대상">
+            <button class="chip look-chip" data-lookat="free" type="button" aria-pressed="true">자유</button>
+            <button class="chip look-chip" data-lookat="other" type="button" aria-pressed="false">상대방</button>
+            <button class="chip look-chip" data-lookat="camera" type="button" aria-pressed="false">카메라</button>
+          </div>
+          <div class="row" id="lookAtPropGroup" role="group" aria-label="이름표 도형 시선 대상">
+            <span class="fine" id="lookAtPropEmpty">이 세트에 이름표 도형이 없습니다 — [배경·소품]에서 도형을 추가하거나 이름표를 달면 여기에 선택지가 생깁니다.</span>
+          </div>
+          <p class="fine" id="lookAtInfo">시선 자유 — 고개 좌우·상하 슬라이더로 직접 조절합니다.</p>
         </div>
 
         <div class="group">
@@ -240,6 +273,64 @@
             <button id="btnOnion" class="chip toggle-chip" data-toggle="onion" type="button" aria-pressed="false">👻 어니언 스킨</button>
             <button id="btnOnionSnap" class="btn small" type="button">어니언 기준 찍기</button>
           </div>
+        </div>
+
+        <!-- 5단계: 초점 전환(Rack Focus) -->
+        <div class="group focus-group">
+          <div class="group-title">초점 전환 (Rack Focus) <small>초점 대상을 고르면 편집 화면에 포커스 링·가벼운 CSS 블러 힌트(WebGL 셰이더 아님 · 가볍게)가 표시되고 프롬프트에 FOCUS / DOF 문구가 자동 반영됩니다 · 캡처 중에는 힌트 자동 숨김</small></div>
+          <div class="btn-grid cols-4" id="focusGroup" role="group" aria-label="초점 대상">
+            <button class="opt is-active" data-focus="all" type="button">전체 선명</button>
+            <button class="opt" data-focus="ian" type="button">이안</button>
+            <button class="opt" data-focus="david" type="button">데이비드</button>
+            <button class="opt" data-focus="bg" type="button">배경</button>
+          </div>
+          <label class="slider wide dof-slider">
+            <span>아웃포커싱 강도 <em id="valDof">55%</em></span>
+            <input id="slDof" type="range" min="0" max="100" step="5" value="55" aria-label="아웃포커싱 강도">
+          </label>
+          <p class="fine" id="focusInfo">전체 선명 — 딥 포커스(블러 없음).</p>
+        </div>
+
+        <!-- 5단계: 180° 규칙(카메라 축) -->
+        <div class="group axis-group">
+          <div class="group-title">180° 규칙 (카메라 축) <small>두 인물을 잇는 액션 라인을 기준으로 카메라가 반대편으로 넘어가 좌우가 뒤집히면 무대에 ⚠ 경고 배지가 뜹니다 (seq 998 좌우 바뀜 포함) · [축 토글]은 얇은 가이드선 표시/숨김 — PNG/REC/WebM 캡처 중 자동 숨김</small></div>
+          <div class="row">
+            <button id="btnAxisToggle" class="chip toggle-chip" data-toggle="axis" type="button" aria-pressed="false">📐 축 토글</button>
+            <span class="hint" id="axisInfo">정상 — 카메라가 액션 라인의 기준 쪽(1-07 정면)에 있습니다.</span>
+          </div>
+        </div>
+
+        <!-- 5단계: 한 장 콘티 시트 · Depth PNG · 실시간 송출(WebSocket) -->
+        <div class="group out-group">
+          <div class="group-title">5단계 출력 — 한 장 콘티 시트 · Depth PNG · 실시간 송출 <small>콘티 시트는 촬영본 → 키프레임 → 시작/끝 구도 순으로 최대 6컷을 균등 샘플링해 2D canvas로 한 장에 합성합니다(가로 1440px) · Depth PNG는 MeshDepthMaterial로 흰색=가까움/검은색=멀음 1280×720 흑백 깊이맵을 저장합니다(ControlNet Depth·ComfyUI·StreamDiffusion용)</small></div>
+          <div class="row">
+            <button id="btnSheet" class="btn small primary" type="button">🖼 콘티 시트 PNG</button>
+            <button id="btnDepth" class="btn small" type="button">🗺 Depth PNG 저장</button>
+            <span class="hint" id="outputInfo">촬영본·키프레임·시작/끝 구도 중 준비된 소스에서 최대 6컷을 골라 합성합니다.</span>
+          </div>
+          <details id="livePanel" class="live-ws">
+            <summary>📡 실시간 송출 (외부 GPU / Colab 연동용)</summary>
+            <div class="live-body">
+              <div class="row">
+                <input id="wsUrl" class="txt ws-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="ws://127.0.0.1:8765" aria-label="WebSocket 주소">
+                <label class="ws-fps">속도
+                  <select id="wsFps" aria-label="송신 속도(fps)">
+                    <option value="1">1 fps</option>
+                    <option value="2" selected>2 fps</option>
+                    <option value="3">3 fps</option>
+                  </select>
+                </label>
+                <button id="btnWsConnect" class="btn small primary" type="button">연결</button>
+                <button id="btnWsDisconnect" class="btn small" type="button" disabled>해제</button>
+              </div>
+              <p class="fine">주소는 직접 입력합니다 — <b>wss://</b>(원격) 또는 <b>ws://127.0.0.1</b>·<b>ws://localhost</b>(로컬 Colab/ComfyUI 브리지)만 허용 · <b>자동 접속 없음</b>, [연결]을 눌러야만 시도합니다 · 연결되면 깊이맵 프레임(JSON DataURL PNG)을 주기적으로 보내고, 돌려받은 실사 미리보기(Base64/Blob)를 아래에 표시합니다.</p>
+              <p class="ws-status" id="wsStatus">연결된 외부 GPU 서버 없음 — Depth PNG로 먼저 사용하세요</p>
+              <div class="ws-preview-box" id="wsPreviewBox" hidden>
+                <img id="wsPreview" alt="외부 GPU 실사 미리보기" hidden>
+                <span class="fine" id="wsPreviewCap">실사 미리보기 (외부 GPU)</span>
+              </div>
+            </div>
+          </details>
         </div>
       </div>
 

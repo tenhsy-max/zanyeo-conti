@@ -957,3 +957,189 @@ body.is-capturing #onionImg { display: none !important; }
   .time-presets .opt { font-size: 11px; padding: 8px 1px; }
   .scene-preset-btn { font-size: 11.5px; padding: 8px 3px; }
 }
+
+/* ── 5단계: 시선 타깃(Look-At) · Rack Focus · 180° 축 · 콘티 시트 · Depth PNG · 실시간 송출 ── */
+.look-chip.is-active {
+  border-color: var(--accent-2);
+  background: #33220f;
+  color: #ffe2b0;
+}
+.look-prop { font-size: 12px; padding: 5px 10px; }
+#lookAtPropGroup[hidden] { display: none; }
+#lookAtInfo { color: #ffd9a6; }
+
+/* 방향키 패드 안 시선 대상 선택 */
+.pad-look {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.pad-look span { flex: none; }
+.pad-look select {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #1a1119;
+  color: #ffe8f1;
+  font-size: 11px;
+  padding: 4px 5px;
+  cursor: pointer;
+}
+
+/* Rack Focus 편집 힌트 (가벼운 CSS — WebGL 셰이더 아님 · 캡처 중 숨김) */
+.dof-vignette {
+  position: absolute;
+  z-index: 11;
+  pointer-events: none;
+  border-radius: 10px;
+  --dof-blur: 2.2px;
+  --fx: 50%;
+  --fy: 50%;
+  --r0: 18%;
+  --r1: 46%;
+  -webkit-backdrop-filter: blur(var(--dof-blur));
+  backdrop-filter: blur(var(--dof-blur));
+  -webkit-mask-image: radial-gradient(circle at var(--fx) var(--fy), transparent 0 var(--r0), #000 var(--r1));
+  mask-image: radial-gradient(circle at var(--fx) var(--fy), transparent 0 var(--r0), #000 var(--r1));
+}
+.dof-vignette.is-bg {
+  -webkit-mask-image: radial-gradient(circle at var(--fx) var(--fy), #000 0 var(--r0), transparent var(--r1));
+  mask-image: radial-gradient(circle at var(--fx) var(--fy), #000 0 var(--r0), transparent var(--r1));
+}
+.dof-vignette[hidden] { display: none; }
+
+.focus-ring {
+  position: absolute;
+  z-index: 12;
+  pointer-events: none;
+  border: 2px solid rgba(255, 179, 92, .92);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 0 20px rgba(255, 179, 92, .35), inset 0 0 18px rgba(255, 179, 92, .14);
+}
+.focus-ring[hidden] { display: none; }
+
+.focus-badge {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 14;
+  pointer-events: none;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(34, 22, 10, .86);
+  border: 1px solid rgba(255, 179, 92, .65);
+  color: #ffe2b0;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  backdrop-filter: blur(5px);
+}
+.focus-badge[hidden] { display: none; }
+
+/* 180° 축(액션 라인) 가이드선 · 경고 배지 */
+.axis-line {
+  position: absolute;
+  z-index: 11;
+  pointer-events: none;
+  overflow: visible;
+}
+.axis-line[hidden] { display: none; }
+.axis-line line#axisLineMain {
+  stroke: rgba(255, 179, 92, .85);
+  stroke-width: 1.6;
+  stroke-dasharray: 8 6;
+  filter: drop-shadow(0 0 3px rgba(0, 0, 0, .8));
+}
+.axis-line circle {
+  fill: rgba(255, 179, 92, .95);
+  stroke: rgba(20, 10, 16, .9);
+  stroke-width: 1.5;
+}
+.axis-line #axisDotD { fill: #8fb6ff; }
+.axis-line #axisDotI { fill: #ff8fb8; }
+
+.axis-badge {
+  position: absolute;
+  right: 10px;
+  top: 44px;
+  z-index: 15;
+  pointer-events: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(120, 22, 30, .94);
+  border: 1px solid #ff8b7a;
+  color: #fff1ee;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.25;
+  max-width: min(72%, 320px);
+  text-align: center;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .5);
+  backdrop-filter: blur(5px);
+}
+.axis-badge[hidden] { display: none; }
+
+body.is-capturing #dofVignette,
+body.is-capturing #focusRing,
+body.is-capturing #focusBadge,
+body.is-capturing #axisLine,
+body.is-capturing #axisBadge { display: none !important; }
+
+@media (max-width: 520px) {
+  .focus-badge { right: 6px; top: 6px; font-size: 11px; padding: 4px 9px; }
+  .axis-badge { right: 6px; top: 34px; font-size: 11px; padding: 5px 9px; max-width: 78%; }
+}
+
+/* 실시간 송출(WebSocket) 접이식 패널 */
+.live-ws {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #130c13;
+  padding: 6px 9px;
+}
+.live-ws > summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #ffd9a6;
+  list-style: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.live-ws > summary::-webkit-details-marker { display: none; }
+.live-ws > summary::before { content: '▸ '; }
+.live-ws[open] > summary::before { content: '▾ '; }
+.live-body { display: flex; flex-direction: column; gap: 6px; padding-top: 7px; }
+.ws-url { flex: 1 1 200px; min-width: 0; }
+.ws-fps { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); flex: none; }
+.ws-fps select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #120b12;
+  color: var(--text);
+  font-size: 12px;
+  padding: 5px 6px;
+}
+.ws-status {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffd9a6;
+  overflow-wrap: anywhere;
+}
+.ws-status.is-ok { color: var(--ok); }
+.ws-status.is-err { color: #ff9d9d; }
+.ws-preview-box { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ws-preview-box[hidden] { display: none; }
+#wsPreview {
+  max-width: min(100%, 220px);
+  max-height: 124px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #0c070c;
+}
+#wsPreview[hidden] { display: none; }
