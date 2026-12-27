@@ -119,6 +119,12 @@
 - **실시간 송출(외부 GPU / Colab 연동용)**: `카메라` 탭의 접이식 `<details>` 패널 — **사용자 직접 입력 WebSocket 주소**(`wss://` 원격 또는 `ws://127.0.0.1`·`localhost`만 허용), **자동 접속 없음**([연결] 클릭 시에만 시도), 송신 속도 1·2·3 fps, `[연결]`·`[해제]`. 연결되면 설정 fps로 **깊이맵 프레임을 JSON DataURL PNG(640×360)** 로 보내고, 서버가 돌려준 **실사 미리보기(Base64 dataURL / Blob)** 를 작은 미리보기 창에 표시합니다. 미연결·연결 실패 시에는 **`연결된 외부 GPU 서버 없음 — Depth PNG로 먼저 사용하세요`** 안내만 표시하고 앱은 계속 정상 동작합니다.
 - `sw.js` 캐시 버전 **`v0.8.0`** (`zanyeo-storyboard-v0.8.0`).
 
+### 10) 6단계(자료 몫) — 파트 1 컷 프리셋 1-06 ~ 1-33 (2026-12-28)
+- 프롬프트 탭의 **파트 1 컷 프리셋**: 씬을 고르고 컷을 누르면 콘티의 인물 자리·시선·카메라·간이 무대·동작·대사가 한 번에 놓인다. 새 컷 206개, 1-07은 기존 v4 컷 9개를 그대로 부른다. [컷 해제]는 누르기 전 화면으로 돌아간다.
+- `part1.js`(화면·간이 무대 18종·대역 인물), `canon/part1-cuts.json`(자리·카메라), `canon/part1-text.json`(제목·동작·감정·대사, 없어도 앱은 돈다). `app.js`는 고치지 않았다.
+- 1-09 이후는 승인 그림과 맞춰 보지 않은 콘티 초안('미검증')이고, 1-08-c3-3은 전등 여섯 배경이 나올 때까지 '보류'로 표시된다.
+- 앱에 없는 자세(무릎 꿇기·두 팔 들기·눕기 등)는 비슷한 자세로 놓고 컷 정보에 적어 둔다.
+
 ## 공식 기준 (충돌 시 이 순서)
 
 1. `seq 946` — 본편 에셋 12장 최우선 기준 (`GoogleFlow_진짜본편에셋_1226`): `01_ian_dream_closeup.png`, `02_ian_school_hoodie.png`, `03_david_profile.png`, `04_david_coat_front.png`, `05_rene_and_david.png`, `06_bus_0716_foreign_street.png`, `07_crimson_fog_town.png`, `08_rene_closeup_calm.png`, `09_rene_closeup_look_up.png`, `10_rene_closeup_quiet.png`, `11_david_closeup_side.png`, `12_rene_color_profile.png`. 앱 REFERENCES에는 이 장면에 쓰는 이름만 씁니다(없는 파일명을 지어내지 않음).

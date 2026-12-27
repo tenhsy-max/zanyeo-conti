@@ -1,5 +1,5 @@
 {
-  "version": "skeleton-0.4-v4",
+  "version": "skeleton-0.4-v4-part1",
   "status": "MUSE_REVIEWED_2026-12-27 v4 (seq 1024·1033~1037·1043·1044 반영)",
   "note": "seq 995~1044 반영. 이 파일이 유일한 고정 문구 교체 지점입니다. fixed.ian / fixed.david / fixed.faces 칸은 계속 비워 둔 편집 슬롯입니다(기본 텍스트 없음). 같은 구조의 JSON을 앱 [샷·에셋 → JSON 가져오기]로 불러오거나 '프롬프트' 탭의 세 슬롯에 붙여넣으면 프롬프트 맨 위에 그대로 들어갑니다. seq 1024 (a) 의상 문구는 기본값·장면 대본 우선, (b) 컷 소품은 fixed가 아니라 shot_template(컷별 칸)에만. seq 1035·1037 데이비드 A안(본편 얼굴 + 짙은 갈색 가죽 뉴스보이 캡) 확정 — B안 시트 데이비드·천 캡·통째 다인 시트는 금지 목록에 넣고 기본 참조에서 뺐습니다. seq 1034 미확정 배경 3건은 pendingBackgrounds에 '미확정'으로 표시합니다. seq 1043·1044 (1-07·1-08 지시문 v4 — seq 1033 교체): 동작·대사·초는 그대로, 데이비드 참조만 v4로 바꿨습니다 — 데이비드 혼자 나오는 컷은 승룡님이 승인한 새 시트(seq 1035)의 옆모습(1AgroSFaEwPy29DqfX7ULZ3hwpGFpipwN)을 으뜸으로, '반대 옆모습'은 1-07·1-08에 쓰지 않기, 시트 뒤의 폐허/번개가 따라오지 않게 배경 그림을 꼭 함께 투입. 1-08 경계선은 전등 여섯 넣기로 승룡님 결정(c3-3 보류는 새 배경이 나오면 해제). 인물 얼굴·의상·이목구비 최종 일치 검수는 뮤지 담당입니다.",
   "fixed": {
@@ -40,7 +40,7 @@
       "fluorescent": "LIGHT: cool white fluorescent ceiling light in a small bedroom, slightly greenish white, soft shadows."
     },
     "location": {
-      "alley": "LOCATION: PINK-FOG STREET (1-07): pink fog, wet stone-paved ground, red brick buildings on the left, warm glowing streetlamps, a broken cliff edge falling into pink fog on the right.",
+      "alley": "LOCATION: PINK-FOG STREET (1-07): pink fog, wet stone-paved ground, brick houses on both sides of the street, warm glowing streetlamps, the far end fading into pink fog.",
       "bus": "LOCATION: 0716 BUS INTERIOR at night: city bus with the driver's seat and steering wheel on the front left, yellow grab poles, mint seats along the windows, front door on the right, dark blue night windows.",
       "room": "LOCATION: IAN'S BEDROOM AT DAWN: dark early-morning bedroom, a single bed with a grey blanket on the left, a wooden desk with an orange digital clock, a mug and a stack of books, a window with dark night glass, wooden floor, cool fluorescent ceiling light."
     }
@@ -224,7 +224,7 @@
       "id": "1-08-c3-3",
       "name": "1-08 경계선 전등 여섯",
       "status": "미확정",
-      "reason": "seq 1043 결정 반영 — 3D 세트 프리셋 '1-08 경계선 전등 6개'에 경계선 바닥 표시 + 초록 쇠 전등 6개 배치 완료 · 새 배경이 나오면 c3-3 보류 해제, 그 전까지 c3-3 생성 금지"
+      "reason": "seq 1043 결정 반영 — 3D 세트 프리셋 '1-08 경계선 전등 6개'에 경계선 바닥 표시 + 초록 쇠 전등 6개 배치 완료 (정본 배치는 돌길 양옆 3개씩 — 한 줄 배치면 안 됨) · 새 배경이 나오면 c3-3 보류 해제, 그 전까지 c3-3 생성 금지"
     }
   ],
   "presets": {
