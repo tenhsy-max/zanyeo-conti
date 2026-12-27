@@ -31,9 +31,75 @@
   <main id="stageWrap" aria-label="3D 콘티 무대">
     <canvas id="stage" width="1280" height="720"></canvas>
     <div id="swapBadge" role="alert">⚠ 주의: 데이비드(왼쪽)·이안(오른쪽) 자리가 바뀌었습니다</div>
-    <div id="hintBadge" aria-hidden="true">드래그: 회전 · 휠/핀치: 줌 · 인형·도형 드래그: 이동</div>
+    <div id="hintBadge" aria-hidden="true">드래그: 회전 · 휠/핀치: 줌 · 인형 클릭: 방향키 패드</div>
+    <div id="recBadge" class="rec-badge" hidden aria-live="off"><span class="rec-dot" aria-hidden="true"></span><span id="recBadgeText">REC 0.0s</span></div>
     <div id="toast" role="status" aria-live="polite"></div>
+
+    <!-- 3단계: 캐릭터 클릭 미니 방향키·행동 패드 (PNG/WebM 캡처 중에는 자동 숨김) -->
+    <div id="charPad" class="char-pad" hidden aria-label="캐릭터 조작 패드">
+      <div class="pad-head">
+        <strong id="padName">이안</strong>
+        <span id="padState" class="pad-state">서기</span>
+        <button id="padClose" type="button" aria-label="패드 닫기" title="패드 닫기">×</button>
+      </div>
+      <div class="pad-body">
+        <div class="dpad" role="group" aria-label="방향키와 몸 회전">
+          <button class="pad-btn dpad-rotl" data-dpad="rotL" type="button" aria-label="몸 왼쪽 회전 (↺)" title="몸 회전 ↺">↺</button>
+          <button class="pad-btn dpad-up" data-dpad="up" type="button" aria-label="앞으로 (↑)" title="화면 위로 이동">▲</button>
+          <button class="pad-btn dpad-rotr" data-dpad="rotR" type="button" aria-label="몸 오른쪽 회전 (↻)" title="몸 회전 ↻">↻</button>
+          <button class="pad-btn dpad-left" data-dpad="left" type="button" aria-label="왼쪽 (←)" title="화면 왼쪽으로 이동">◀</button>
+          <span class="dpad-mid" aria-hidden="true"></span>
+          <button class="pad-btn dpad-right" data-dpad="right" type="button" aria-label="오른쪽 (→)" title="화면 오른쪽으로 이동">▶</button>
+          <span class="dpad-blank" aria-hidden="true"></span>
+          <button class="pad-btn dpad-down" data-dpad="down" type="button" aria-label="뒤로 (↓)" title="화면 아래로 이동">▼</button>
+          <span class="dpad-blank" aria-hidden="true"></span>
+        </div>
+        <div class="pad-actions" role="group" aria-label="행동">
+          <button class="pad-btn act is-active" data-act="stand" type="button">서기</button>
+          <button class="pad-btn act" data-act="walk" type="button">걷기</button>
+          <button class="pad-btn act" data-act="run" type="button">달리기</button>
+          <button class="pad-btn act exit" data-act="exit" type="button">퇴장</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3단계: 도형 이름표 3D 라벨(HTML 투영) — 편집 화면에서만 보이고 PNG/WebM 캡처 중 자동 숨김 -->
+    <div id="propLabels" class="prop-labels" aria-hidden="true" hidden></div>
+
+    <!-- 3단계: 도형을 클릭하면 뜨는 이름표·한 줄 메모 편집 카드 -->
+    <div id="propEditor" class="prop-editor" hidden aria-label="도형 이름표·메모 편집">
+      <div class="pad-head">
+        <strong id="propTypeName">도형</strong>
+        <span class="pad-state">이름표 · 메모</span>
+        <button id="propEditorClose" type="button" aria-label="도형 선택 해제" title="선택 해제">×</button>
+      </div>
+      <label class="prop-field"><span>이름표</span><input id="propLabel" type="text" maxlength="24" placeholder="예: 편의점" autocomplete="off"></label>
+      <label class="prop-field"><span>한 줄 메모</span><input id="propNote" type="text" maxlength="48" placeholder="예: 유리창 불빛" autocomplete="off"></label>
+    </div>
   </main>
+
+  <!-- 3단계: 쉬운 촬영 3버튼 바 — 3D 화면 바로 아래 고정 노출 (탭을 열지 않아도 보임) -->
+  <section id="easyShoot" class="easy-shoot" aria-label="쉬운 촬영">
+    <div class="easy-row" role="group" aria-label="쉬운 촬영 3버튼">
+      <button id="btnShootStart" class="shoot-btn start" type="button" title="지금부터 움직이는 구도를 그대로 기록 시작">● 촬영 시작</button>
+      <button id="btnShootPause" class="shoot-btn pause" type="button" disabled title="일시정지 중 구도를 바꾼 뒤 다시 눌러 이어 찍기">⏸ 일시정지</button>
+      <button id="btnShootStop" class="shoot-btn stop" type="button" disabled title="촬영을 마치고 하나의 씬으로 저장">■ 정지</button>
+    </div>
+    <div class="easy-meta">
+      <span id="easyRecState" class="rec-state">대기 — [● 촬영 시작]을 누르면 바로 기록됩니다</span>
+      <div class="seg transition-seg" role="group" aria-label="이어 찍기 전환 방식">
+        <button class="seg-btn is-active" data-transition="smooth" type="button" title="일시정지 뒤 바꾼 구도로 1.2초 동안 부드럽게 이어 찍기">부드럽게 이동</button>
+        <button class="seg-btn" data-transition="cut" type="button" title="일시정지 뒤 바꾼 구도로 즉시 컷 전환">컷 전환</button>
+      </div>
+    </div>
+    <div id="takeBar" class="take-bar" role="group" aria-label="촬영본 동작" hidden>
+      <button id="btnTakeReplay" class="chip" type="button">▶ 씬 다시 보기</button>
+      <button id="btnTakeWebm" class="chip accent" type="button">💾 WebM 저장</button>
+      <button id="btnTakeMotionCopy" class="chip" type="button">📋 동선 프롬프트 복사</button>
+      <button id="btnTakeNew" class="chip" type="button">↺ 새 촬영</button>
+    </div>
+    <p id="takeSummary" class="take-summary" hidden></p>
+  </section>
 
   <section id="dock" class="dock" aria-label="콘티 컨트롤">
     <div class="quick-row" role="group" aria-label="원버튼 출력">
@@ -185,12 +251,24 @@
         </div>
 
         <div class="group">
+          <div class="group-title">빠른 소환 (원클릭) <small>건물·버스·엑스트라·가로등·벤치·나무 — 누르면 지금 세트에 바로 추가됩니다. 기본 박스형이라 무대에서 드래그·회전·크기 조절, 클릭하면 이름표·메모 편집</small></div>
+          <div class="btn-grid cols-3" id="quickPropGroup" role="group" aria-label="빠른 소환 프리셋">
+            <button class="opt quick-prop" data-prop="building" type="button">🏢 건물</button>
+            <button class="opt quick-prop" data-prop="bus" type="button">🚌 버스</button>
+            <button class="opt quick-prop" data-prop="extra" type="button">🧍 엑스트라</button>
+            <button class="opt quick-prop" data-prop="streetlamp" type="button">💡 가로등</button>
+            <button class="opt quick-prop" data-prop="bench" type="button">🪑 벤치</button>
+            <button class="opt quick-prop" data-prop="tree" type="button">🌳 나무</button>
+          </div>
+        </div>
+
+        <div class="group">
           <div class="group-title">추천 도형 · 소품 <small>클릭 1번으로 이 세트에 추가 → 무대에서 탭/드래그하거나 슬라이더로 이동·회전·크기</small></div>
           <div class="btn-grid cols-4" id="propAddGroup" role="group" aria-label="추천 도형 추가"></div>
         </div>
 
         <div class="group">
-          <div class="group-title">선택한 도형 <small id="propSelName">없음 — 무대의 도형을 탭하거나 위 추천 도형 버튼으로 추가</small></div>
+          <div class="group-title">선택한 도형 <small id="propSelName">없음 — 무대의 도형을 탭하거나 위 추천 도형 버튼으로 추가 · 탭하면 이름표·메모 편집 카드가 뜹니다</small></div>
           <div class="row">
             <button id="btnPropDup" class="btn small" type="button" disabled>복제</button>
             <button id="btnPropDel" class="btn small" type="button" disabled>삭제</button>

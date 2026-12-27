@@ -205,8 +205,9 @@ const state = {
   cameraFocus: 'both',
   cam: { theta: 0, phi: 1.38, radius: 4.2, tx: 0, ty: 1.02, tz: 0, fov: 36 },
   chars: {
-    ian: { x: 0.9, z: 0.0, ry: -90, headYaw: 0, headPitch: -4, pose: 'standing' },
-    david: { x: -0.9, z: 0.0, ry: 90, headYaw: 0, headPitch: -6, pose: 'blocking' }
+    // 3단계: act('stand'|'walk'|'run'|'exit') · opacity(0~1, 퇴장 페이드아웃) · gone(장면 밖)을 함께 가진다
+    ian: { x: 0.9, z: 0.0, ry: -90, headYaw: 0, headPitch: -4, pose: 'standing', act: 'stand', opacity: 1, gone: false },
+    david: { x: -0.9, z: 0.0, ry: 90, headYaw: 0, headPitch: -6, pose: 'blocking', act: 'stand', opacity: 1, gone: false }
   },
   // 세트(배경)별로 따로 저장되는 배경 이미지와 도형·소품 (상태 #51037-4: 세트와 컷 분리)
   backdrops: {
@@ -697,6 +698,16 @@ const personMeshes = { ian: [], david: [] };
 const rigs = {};
 const poseScratch = { tgt: null };
 
+// 3단계: 캐릭터 동선 연출 런타임 — 걷기/달리기 gait(팔·다리 스윙·바운스·상체 기울임), 퇴장 트윈, 페이드아웃용 투명도
+const charDyn = {
+  ian: { phase: 0, swing: 0, armSwing: 0, kneeL: 0, kneeR: 0, lean: 0, bob: 0, moving: false },
+  david: { phase: 0, swing: 0, armSwing: 0, kneeL: 0, kneeR: 0, lean: 0, bob: 0, moving: false }
+};
+const exitAnim = { ian: null, david: null };
+const exitHome = { ian: null, david: null };
+const fadeCache = { ian: new Map(), david: new Map() };
+const _opApplied = { ian: 1, david: 1 };
+
 function capsule(radius, len, mat) {
   // total height = len, centered at origin
   const g = new THREE.CapsuleGeometry(radius, Math.max(0.001, len - radius * 2), 4, 12);
@@ -924,18 +935,21 @@ function poseTarget(kind, poseName) {
 }
 
 function applyRigFrame(rig, c) {
+  // 3단계: 걷기·달리기·퇴장 gait 오프셋(스윙·무릎·팔·상체 기울임·바운스)을 기본 자세 위에 더한다
+  const d = charDyn[rig.kind] || null;
+  const sw = d ? d.swing : 0, aw = d ? d.armSwing : 0;
   rig.root.rotation.y = deg(c.ry);
   rig.root.position.x = c.x;
   rig.root.position.z = c.z;
-  rig.root.position.y = rig.cur.drop;
-  rig.torso.rotation.set(rig.cur.torso[0], rig.cur.twist, rig.cur.torso[2]);
+  rig.root.position.y = rig.cur.drop + (d ? d.bob : 0);
+  rig.torso.rotation.set(rig.cur.torso[0] + (d ? d.lean : 0), rig.cur.twist, rig.cur.torso[2]);
   rig.head.rotation.set(-deg(c.headPitch), deg(c.headYaw), 0);
-  rig.hipL.rotation.set(rig.cur.hipL[0], rig.cur.hipL[1], rig.cur.hipL[2]);
-  rig.hipR.rotation.set(rig.cur.hipR[0], rig.cur.hipR[1], rig.cur.hipR[2]);
-  rig.kneeL.rotation.x = rig.cur.kneeL;
-  rig.kneeR.rotation.x = rig.cur.kneeR;
-  rig.shL.rotation.set(rig.cur.shL[0], rig.cur.shL[1], rig.cur.shL[2]);
-  rig.shR.rotation.set(rig.cur.shR[0], rig.cur.shR[1], rig.cur.shR[2]);
+  rig.hipL.rotation.set(rig.cur.hipL[0] + sw, rig.cur.hipL[1], rig.cur.hipL[2]);
+  rig.hipR.rotation.set(rig.cur.hipR[0] - sw, rig.cur.hipR[1], rig.cur.hipR[2]);
+  rig.kneeL.rotation.x = rig.cur.kneeL + (d ? d.kneeL : 0);
+  rig.kneeR.rotation.x = rig.cur.kneeR + (d ? d.kneeR : 0);
+  rig.shL.rotation.set(rig.cur.shL[0] - aw, rig.cur.shL[1], rig.cur.shL[2]);
+  rig.shR.rotation.set(rig.cur.shR[0] + aw, rig.cur.shR[1], rig.cur.shR[2]);
   rig.elL.rotation.x = rig.cur.elL;
   rig.elR.rotation.x = rig.cur.elR;
 }
@@ -1104,6 +1118,46 @@ function buildPropBookshelf() {
   }
   return g;
 }
+// 3단계 추가(승룡님 추가 요청): 빠른 소환 프리셋 — 기존 도형/소품 목록에 없는 것만 간결한 기본 박스 조합으로
+function buildPropBuilding() {
+  const g = new THREE.Group();
+  addBox(g, 2.6, 3.6, 1.8, PMAT.woodDark, 0, 1.8, 0);
+  addBox(g, 2.8, 0.14, 2.0, PMAT.dark, 0, 3.67, 0);
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) addBox(g, 0.38, 0.42, 0.05, PMAT.glass, -0.78 + c * 0.78, 0.9 + r * 0.95, 0.915);
+  return g;
+}
+function buildPropBus() {
+  const g = new THREE.Group();
+  addBox(g, 4.6, 2.0, 1.9, PMAT.mint, 0, 1.35, 0);
+  addBox(g, 4.62, 0.62, 1.92, PMAT.glass, 0, 1.78, 0);
+  addBox(g, 4.3, 0.1, 1.8, PMAT.dark, 0, 2.4, 0);
+  [-1.55, 1.55].forEach((x) => [-0.88, 0.88].forEach((z) => addBox(g, 0.62, 0.62, 0.2, PMAT.dark, x, 0.32, z)));
+  return g;
+}
+function buildPropExtra() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.85, 4, 10), PMAT.cloth);
+  body.position.y = 0.9; g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 12, 10), PMAT.cloth);
+  head.position.y = 1.62; g.add(head);
+  return g;
+}
+function buildPropBench() {
+  const g = new THREE.Group();
+  addBox(g, 1.5, 0.08, 0.5, PMAT.wood, 0, 0.46, 0);
+  addBox(g, 1.5, 0.42, 0.07, PMAT.wood, 0, 0.78, -0.22, -0.12);
+  [-0.62, 0.62].forEach((x) => addBox(g, 0.1, 0.44, 0.5, PMAT.dark, x, 0.22, 0));
+  return g;
+}
+function buildPropTree() {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 1.5, 8), PMAT.woodDark);
+  trunk.position.y = 0.75; g.add(trunk);
+  const leafMat = std(0x2f6b3a, { roughness: 0.9 });
+  const f1 = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10), leafMat); f1.position.y = 1.95; g.add(f1);
+  const f2 = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 10), leafMat); f2.position.set(0.3, 2.45, 0.08); g.add(f2);
+  return g;
+}
 
 const PROP_CATALOG = {
   wall: { label: '벽', sets: ['all'], build: buildPropWall, y: 0 },
@@ -1117,12 +1171,20 @@ const PROP_CATALOG = {
   bed: { label: '침대', sets: ['room'], build: buildPropBed, y: 0 },
   desk: { label: '책상', sets: ['room'], build: buildPropDesk, y: 0 },
   chair: { label: '의자', sets: ['room'], build: buildPropChair, y: 0 },
-  bookshelf: { label: '책장', sets: ['room'], build: buildPropBookshelf, y: 0 }
+  bookshelf: { label: '책장', sets: ['room'], build: buildPropBookshelf, y: 0 },
+  // 빠른 소환(원클릭) 프리셋 — sets: ['quick'] 이라 기존 세트별 추천 목록은 그대로
+  building: { label: '건물', sets: ['quick'], build: buildPropBuilding, y: 0, spawn: { x: -2.1, z: -2.4, ry: 0 } },
+  bus: { label: '버스', sets: ['quick'], build: buildPropBus, y: 0, spawn: { x: 0, z: -2.6, ry: 0 } },
+  extra: { label: '엑스트라', sets: ['quick'], build: buildPropExtra, y: 0, spawn: { x: 1.2, z: 0.4, ry: 180 } },
+  bench: { label: '벤치', sets: ['quick'], build: buildPropBench, y: 0, spawn: { x: -1.2, z: 1.0, ry: 0 } },
+  tree: { label: '나무', sets: ['quick'], build: buildPropTree, y: 0, spawn: { x: 1.6, z: -1.4, ry: 0 } }
 };
+const QUICK_PROPS = [['building', '🏢 건물'], ['bus', '🚌 버스'], ['extra', '🧍 엑스트라'], ['streetlamp', '💡 가로등'], ['bench', '🪑 벤치'], ['tree', '🌳 나무']];
 
 const propsRoot = new THREE.Group();
 scene.add(propsRoot);
 const propObjects = new Map();
+const propBounds = new Map();   // 3단계: 이름표 라벨 부착 위치(윗면 중심) — 리빌드/이동 때만 계산
 const propBox = new THREE.BoxHelper(new THREE.Object3D(), 0x8fd3ff);
 propBox.visible = false;
 scene.add(propBox);
@@ -1140,15 +1202,22 @@ function getSelectedProp() { return curProps().find((p) => p.id === state.select
 function makePropId() { return 'p' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36); }
 function disposeGroup(g) { g.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
 
+function computePropBounds(id, g) {
+  g.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(g);
+  propBounds.set(id, { cx: (box.min.x + box.max.x) / 2, cz: (box.min.z + box.max.z) / 2, top: box.max.y, mid: (box.min.y + box.max.y) / 2 });
+}
+
 function rebuildProps() {
   while (propsRoot.children.length) { const c = propsRoot.children.pop(); disposeGroup(c); }
-  propObjects.clear();
+  propObjects.clear(); propBounds.clear();
   curProps().forEach((p) => {
     const cat = PROP_CATALOG[p.type]; if (!cat) return;
     const g = cat.build();
     g.position.set(p.x, p.y, p.z); g.rotation.y = deg(p.ry || 0); g.scale.setScalar(p.scale || 1);
     g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.userData.propId = p.id; } });
     propsRoot.add(g); propObjects.set(p.id, g);
+    computePropBounds(p.id, g);
   });
   if (state.selectedProp && !propObjects.has(state.selectedProp)) state.selectedProp = null;
   updatePropHelper();
@@ -1162,15 +1231,24 @@ function updatePropHelper() {
 function applyPropTransform(p) {
   const obj = propObjects.get(p.id); if (!obj) return;
   obj.position.set(p.x, p.y, p.z); obj.rotation.y = deg(p.ry || 0); obj.scale.setScalar(p.scale || 1);
+  computePropBounds(p.id, obj);
   updatePropHelper();
 }
 
 function addProp(type) {
   const cat = PROP_CATALOG[type]; if (!cat) return null;
   const list = curProps();
-  const baseX = state.set === 'bus' ? 0 : 0.5, baseZ = state.set === 'bus' ? 0.3 : state.set === 'room' ? 0.9 : 1.4;
-  const off = ((list.length % 5) - 2) * 0.35;
-  const p = { id: makePropId(), type, x: +(baseX + off).toFixed(2), y: cat.y || 0, z: baseZ, ry: 0, scale: 1 };
+  let x, z, ry = 0;
+  if (cat.spawn) {
+    const same = list.filter((p) => p.type === type).length;   // 같은 프리셋을 또 부르면 조금씩 옆으로
+    x = cat.spawn.x + same * 0.5; z = cat.spawn.z; ry = cat.spawn.ry || 0;
+  } else {
+    const baseX = state.set === 'bus' ? 0 : 0.5, baseZ = state.set === 'bus' ? 0.3 : state.set === 'room' ? 0.9 : 1.4;
+    const off = ((list.length % 5) - 2) * 0.35;
+    x = baseX + off; z = baseZ;
+  }
+  // 3단계: label(이름표) · note(한 줄 메모) — 도형을 클릭해 편집, 프롬프트 SCENE OBJECTS 줄에 반영
+  const p = { id: makePropId(), type, x: +x.toFixed(2), y: cat.y || 0, z: +z.toFixed(2), ry, scale: 1, label: '', note: '' };
   list.push(p); state.selectedProp = p.id;
   rebuildProps(); syncUI(); refreshPrompt();
   toast(`'${cat.label}' 추가됨 — 무대에서 드래그하거나 슬라이더로 이동·회전·크기 조절`, 2200);
@@ -1201,6 +1279,99 @@ function pickProp(clientX, clientY) {
   const hits = raycaster.intersectObjects(objs, true);
   if (!hits.length) return null;
   return hits[0].object.userData.propId || null;
+}
+
+/* ── 3단계 추가(승룡님 추가 요청): 도형 클릭 → 이름표(label)·한 줄 메모(note) 편집 + 3D 라벨 오버레이 ──
+   라벨은 화면(편집 화면)에서만 보이고 PNG 캡처·REC/WebM 녹화 중에는 자동 숨김(seq 998 가이드 숨김 원칙). ── */
+const propLabels = new Map();   // propId → HTML tag
+let _propEditorFor = null;
+const _projV = new THREE.Vector3();
+
+function propLabelText(p) {
+  const label = String(p.label || '').trim();
+  return label || String(p.note || '').trim();
+}
+
+function updatePropLabels() {
+  const layer = $('#propLabels');
+  if (!layer) return;
+  const hide = capturing || takeRec.active;
+  layer.hidden = hide;
+  const list = curProps();
+  const keep = new Set();
+  if (!hide && list.length) {
+    const wrapR = stageWrap.getBoundingClientRect();
+    const cR = canvas.getBoundingClientRect();
+    const ox = cR.left - wrapR.left, oy = cR.top - wrapR.top;
+    camera.updateMatrixWorld();
+    list.forEach((p) => {
+      const txt = propLabelText(p);
+      const b = propBounds.get(p.id);
+      if (!txt || !b) return;
+      keep.add(p.id);
+      let el = propLabels.get(p.id);
+      if (!el) {
+        el = document.createElement('span'); el.className = 'prop-tag'; el.dataset.propId = p.id;
+        layer.appendChild(el); propLabels.set(p.id, el);
+      }
+      if (el.textContent !== txt) el.textContent = txt;
+      // 도형 가운데가 화면 안쪽에 있으면 라벨을 보여 주고, 윗면이 화면 밖이면 화면 가장자리로 위치를 당긴다
+      _projV.set(b.cx, b.mid, b.cz).project(camera);
+      const cFront = _projV.z < 1 && _projV.z > -1 && Math.abs(_projV.x) <= 1.2 && Math.abs(_projV.y) <= 1.3;
+      let nx = _projV.x, ny = _projV.y;
+      _projV.set(b.cx, b.top + 0.14, b.cz).project(camera);
+      if (_projV.z < 1 && _projV.z > -1) { nx = _projV.x; ny = _projV.y; }
+      nx = clamp(nx, -0.97, 0.97); ny = clamp(ny, -0.95, 0.86);   // 라벨 높이만큼 위를 안전하게 남겨 위쪽 잘림 방지
+      const sx = ox + (nx * 0.5 + 0.5) * cR.width;
+      const sy = oy + (0.5 - ny * 0.5) * cR.height;
+      el.hidden = !cFront;
+      if (cFront) { el.style.left = `${sx.toFixed(1)}px`; el.style.top = `${sy.toFixed(1)}px`; }
+    });
+  }
+  propLabels.forEach((el, id) => {
+    if (!keep.has(id)) { el.remove(); propLabels.delete(id); }
+  });
+  updatePropEditor();
+}
+
+function updatePropEditor() {
+  const ed = $('#propEditor');
+  if (!ed) return;
+  const p = getSelectedProp();
+  const show = !!p && !capturing && !takeRec.active;
+  ed.hidden = !show;
+  if (!show) { _propEditorFor = null; return; }
+  if (_propEditorFor !== p.id) {
+    _propEditorFor = p.id;
+    const tn = $('#propTypeName'); if (tn) tn.textContent = PROP_CATALOG[p.type]?.label || p.type;
+    const li = $('#propLabel'); if (li) li.value = p.label || '';
+    const ni = $('#propNote'); if (ni) ni.value = p.note || '';
+  }
+}
+
+function propPositionWord(p, basis) {
+  const c = state.cam;
+  const dx = p.x - c.tx, dz = p.z - c.tz;
+  const side = dx * basis.right.x + dz * basis.right.z;
+  const depth = dx * basis.fwd.x + dz * basis.fwd.z;
+  const dist = Math.max(0.3, c.radius * Math.sin(c.phi));
+  const halfW = Math.max(0.5, dist * Math.tan(deg(c.fov) / 2) * (16 / 9));
+  const sN = side / halfW, dN = depth / dist;
+  const depthWord = dN >= 0.45 ? 'back' : dN <= -0.45 ? 'front' : 'mid';
+  const sideWord = sN <= -0.33 ? 'left' : sN >= 0.33 ? 'right' : '';
+  return sideWord ? `${sideWord}-${depthWord}` : depthWord;
+}
+
+function sceneObjectsPrompt(basis) {
+  const basis2 = basis || cameraBasis();
+  const lab = curProps().filter((p) => String(p.label || '').trim() || String(p.note || '').trim());
+  if (!lab.length) return '';
+  const parts = lab.map((p) => {
+    const name = String(p.label || '').trim() || (PROP_CATALOG[p.type]?.label || p.type);
+    const note = String(p.note || '').trim();
+    return `${name}(${propPositionWord(p, basis2)}${note ? ': ' + note : ''})`;
+  });
+  return `SCENE OBJECTS (labeled): ${parts.join(', ')}.`;
 }
 
 // ── 배경 이미지 (뒤쪽 백플레이트 / 바닥) ──
@@ -1493,6 +1664,7 @@ function applySetDefaults(kind) {
   const targets = kind ? [kind] : ['ian', 'david'];
   targets.forEach((k) => {
     Object.assign(state.chars[k], d[k]);
+    resetCharRuntime(k);
     const rig = rigs[k];
     rig.tgt = poseTarget(k, state.chars[k].pose);
     rig.cur = JSON.parse(JSON.stringify(rig.tgt));
@@ -1516,16 +1688,26 @@ function changeSet(key) {
 }
 
 function setPose(kind, pose, snap = false) {
-  state.chars[kind].pose = pose;
+  const c = state.chars[kind];
+  c.pose = pose;
+  // 3단계: 걷기 자세는 gait(팔·다리 스윙)로 이어지고, 나머지 자세는 정지(stand)
+  c.act = pose === 'walking' ? 'walk' : 'stand';
+  if (c.gone) { c.gone = false; c.opacity = 1; }
+  if (c.act !== 'exit') exitAnim[kind] = null;
   const rig = rigs[kind];
   rig.tgt = poseTarget(kind, pose);
   if (snap) rig.cur = JSON.parse(JSON.stringify(rig.tgt));
   syncUI(); refreshPrompt();
+  if (padState.open) updateCharPad();
 }
 
-function selectChar(kind) {
+function selectChar(kind, opts = {}) {
+  // 3단계: 캐릭터 클릭/칩 → 미니 방향키·행동 패드 표시. 퇴장으로 사라진 캐릭터를 고르면 다시 등장
+  if (state.chars[kind] && state.chars[kind].gone) reappearChar(kind);
   state.selected = kind;
   syncUI(); refreshPrompt();
+  if (opts && opts.openPad) openCharPad(kind);
+  else if (padState.open) updateCharPad();
 }
 
 // 1-07 v3 컷 프리셋처럼 한 사람만 보이는 컷에서는 medium/full 도 그 사람 단독 기준으로 잡는다.
@@ -1878,9 +2060,13 @@ function buildPrompt() {
   if (light) dyn.push(light);
   dyn.push(blockingPrompt(basis));
   dyn.push(posesPrompt(basis));
+  const sceneObjects = sceneObjectsPrompt(basis);   // 3단계: 이름표/메모가 달린 도형 → SCENE OBJECTS (labeled) 한 줄
+  if (sceneObjects) dyn.push(sceneObjects);
   dyn.push(cameraPrompt());
   const motion = motionPrompt();
   if (motion) dyn.push(motion);
+  const takeMotion = takeMotionPrompt();   // 3단계: 촬영본(recordedTake)에서 자동 감지한 동선
+  if (takeMotion) dyn.push(takeMotion);
   dyn.push(refsText());
   dyn.push(referenceRolesPrompt());
   const note = ($('#shotNote')?.value || '').trim();
@@ -2014,7 +2200,12 @@ function updateSelRingVisibility() {
 }
 function setCutVisibility(cut) {
   const who = cut ? (cut.who || []) : null;
-  ['ian', 'david'].forEach((k) => { rigs[k].root.visible = !who || who.includes(k); });
+  ['ian', 'david'].forEach((k) => {
+    const rig = rigs[k];
+    rig.cutAllowed = !who || who.includes(k);
+    if (!rig.cutAllowed) rig.root.visible = false;
+  });
+  ['ian', 'david'].forEach((k) => syncCharOpacity(k));
   updateSelRingVisibility();
 }
 
@@ -2039,6 +2230,9 @@ function applyCut(id) {
   const angle = cut.angle || {};
   ['ian', 'david'].forEach((k) => {
     if (angle[k]) Object.assign(state.chars[k], angle[k]);
+    state.chars[k].act = state.chars[k].pose === 'walking' ? 'walk' : 'stand';
+    state.chars[k].opacity = 1; state.chars[k].gone = false;
+    exitAnim[k] = null;
     const rig = rigs[k];
     rig.tgt = poseTarget(k, state.chars[k].pose);
     rig.cur = JSON.parse(JSON.stringify(rig.tgt));
@@ -2211,7 +2405,12 @@ function applyKeyframeToStage(kf) {
   }
   if (s.light && LIGHTS[s.light]) applyLighting(s.light, { keepFog: true });
   ['ian', 'david'].forEach((k) => {
-    Object.assign(state.chars[k], s.chars[k]);
+    const src = s.chars[k] || {};
+    Object.assign(state.chars[k], src);
+    state.chars[k].act = (src.act === 'walk' || src.act === 'run' || src.act === 'stand') ? src.act : 'stand';
+    state.chars[k].opacity = typeof src.opacity === 'number' ? src.opacity : 1;
+    state.chars[k].gone = !!src.gone;
+    exitAnim[k] = null;
     const rig = rigs[k];
     rig.tgt = poseTarget(k, state.chars[k].pose);
     rig.cur = JSON.parse(JSON.stringify(rig.tgt));
@@ -2261,7 +2460,12 @@ function applyTimelineAt(t) {
   }
   if (s.light && s.light !== state.light) applyLighting(s.light, { keepFog: true });
   ['ian', 'david'].forEach((k) => {
-    Object.assign(state.chars[k], s.chars[k]);
+    const src = s.chars[k] || {};
+    Object.assign(state.chars[k], src);
+    state.chars[k].act = (src.act === 'walk' || src.act === 'run' || src.act === 'stand') ? src.act : 'stand';
+    state.chars[k].opacity = typeof src.opacity === 'number' ? src.opacity : 1;
+    state.chars[k].gone = !!src.gone;
+    exitAnim[k] = null;
     rigs[k].tgt = poseTarget(k, s.chars[k].pose); // 자세 변화는 lerpAnim 이 부드럽게 전환
   });
   Object.assign(state.cam, s.cam);
@@ -2478,6 +2682,9 @@ function startRecording() {
     playback.prevDpr = renderer.getPixelRatio();
     capturing = true;
     setGuidesVisible(false);
+    document.body.classList.add('is-capturing');
+    updateCharPad();
+    updatePropLabels();
     renderer.setPixelRatio(1);
     renderer.setSize(PNG_W, PNG_H, false);
     renderer.render(scene, camera);
@@ -2542,6 +2749,9 @@ function cleanupRecording() {
   renderer.render(scene, camera);
   setGuidesVisible(true);
   capturing = false;
+  document.body.classList.remove('is-capturing');
+  updateCharPad();
+  updatePropLabels();
   updatePlayUI(); syncUI(); refreshPrompt();
 }
 
@@ -2630,7 +2840,12 @@ function restore(snap) {
   state.fog = snap.fog;
   scene.fog.density = state.fog;
   ['ian', 'david'].forEach((k) => {
-    Object.assign(state.chars[k], snap.chars[k]);
+    const src = snap.chars[k] || {};
+    Object.assign(state.chars[k], src);
+    state.chars[k].act = (src.act === 'walk' || src.act === 'run' || src.act === 'stand') ? src.act : 'stand';
+    state.chars[k].opacity = typeof src.opacity === 'number' ? src.opacity : 1;
+    state.chars[k].gone = !!src.gone;
+    exitAnim[k] = null;
     const rig = rigs[k];
     rig.tgt = poseTarget(k, state.chars[k].pose);
     rig.cur = JSON.parse(JSON.stringify(rig.tgt));
@@ -2737,6 +2952,9 @@ function savePng() {
   const prevDpr = renderer.getPixelRatio();
   const prevSelMark = true;
   setGuidesVisible(false);
+  document.body.classList.add('is-capturing');
+  updateCharPad();   // 3단계: PNG 캡처 중에는 방향키 패드·도형 이름표를 자동으로 숨긴다
+  updatePropLabels();
   updateCameraFromState();
   renderer.setPixelRatio(1);
   renderer.setSize(PNG_W, PNG_H, false);
@@ -2750,7 +2968,10 @@ function savePng() {
     renderer.setSize(cssW, cssH, false);
     renderer.render(scene, camera);
     setGuidesVisible(prevSelMark);
+    document.body.classList.remove('is-capturing');
     capturing = false;
+    updateCharPad();
+    updatePropLabels();
   };
 
   const finish = (blob) => {
@@ -2822,7 +3043,7 @@ function onPointerDown(e) {
   }
   const kind = pickChar(e.clientX, e.clientY);
   if (kind) {
-    selectChar(kind);
+    selectChar(kind, { openPad: true });   // 3단계: 캐릭터 클릭/탭 → 방향키·행동 패드
     const g = groundPoint(e.clientX, e.clientY);
     drag = {
       kind,
@@ -2965,7 +3186,7 @@ function setCollapsed(v) {
 $$('.tab').forEach((t) => t.addEventListener('click', () => activateTab(t.dataset.tab)));
 $('#btnFold').addEventListener('click', () => setCollapsed(!$('#dock').classList.contains('is-collapsed')));
 
-$$('.seg-btn[data-char]').forEach((b) => b.addEventListener('click', () => selectChar(b.dataset.char)));
+$$('.seg-btn[data-char]').forEach((b) => b.addEventListener('click', () => selectChar(b.dataset.char, { openPad: true })));
 
 $$('#poseGroup .opt').forEach((b) => b.addEventListener('click', () => setPose(state.selected, b.dataset.pose)));
 
@@ -3036,10 +3257,26 @@ $('#btnPrompt2').addEventListener('click', () => copyPrompt(true));
 $('#btnCopyPrompt').addEventListener('click', () => copyPrompt(false));
 $('#btnCopyJson').addEventListener('click', copyJson);
 
-// 추천 도형 버튼 (세트별 + 공용)
+// 추천 도형 버튼 (세트별 + 공용) + 3단계 빠른 소환 프리셋(원클릭)
 $('#propAddGroup').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-prop]');
   if (b) addProp(b.dataset.prop);
+});
+$('#quickPropGroup').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-prop]');
+  if (b) addProp(b.dataset.prop);
+});
+// 3단계: 도형 클릭 → 이름표·한 줄 메모 편집(3D 라벨 + 프롬프트 SCENE OBJECTS)
+$('#propLabel').addEventListener('input', () => {
+  const p = getSelectedProp(); if (!p) return;
+  p.label = $('#propLabel').value.trim(); updatePropLabels(); refreshPrompt();
+});
+$('#propNote').addEventListener('input', () => {
+  const p = getSelectedProp(); if (!p) return;
+  p.note = $('#propNote').value.trim(); updatePropLabels(); refreshPrompt();
+});
+$('#propEditorClose').addEventListener('click', () => {
+  state.selectedProp = null; updatePropHelper(); syncUI(); refreshPrompt(); updatePropLabels();
 });
 $('#btnPropDup').addEventListener('click', duplicateSelectedProp);
 $('#btnPropDel').addEventListener('click', deleteSelectedProp);
@@ -3119,6 +3356,726 @@ $('#btnCopyMotion').addEventListener('click', async () => {
 });
 
 /* ─────────────────────────────────────────────────────────────
+   12.5 3단계: 쉬운 촬영 3버튼(촬영 시작→일시정지→이어 찍기→정지→다시 보기)
+        · 캐릭터 클릭 방향키/행동 패드(서기·걷기·달리기·퇴장) · 촬영본 동선 자동 프롬프트
+   ───────────────────────────────────────────────────────────── */
+const SHOOT_SAMPLE_MS = 90;      // 30fps 기준 약 100ms 간격으로 프레임 샘플링
+const SHOOT_BLEND_S = 1.2;       // [▶ 이어 찍기] 부드럽게 이동 보간 시간(초)
+const EXIT_DUR = 1.8;            // [퇴장] 이동 + 페이드아웃 시간(초)
+const PAD_MOVE_TAP = 0.14;       // 방향키 한 번 탭 이동(m)
+const PAD_ROT_TAP = 12;          // ↺↻ 한 번 탭 회전(°)
+const PAD_MOVE_SPEED = 1.5;      // 방향키 누르고 있는 동안 이동 속도(m/s)
+const PAD_RUN_SPEED = 2.7;       // 달리기 상태에서 누를 때
+const PAD_ROT_SPEED = 95;        // 누르고 있는 동안 회전 속도(°/s)
+const ACT_KO = { stand: '서기', walk: '걷기', run: '달리기', exit: '퇴장', gone: '사라짐' };
+
+const shoot = {
+  status: 'idle',        // 'idle' | 'recording' | 'paused' | 'done'
+  transition: 'smooth',  // 'smooth'(부드럽게 이동 1.2s) | 'cut'(컷 전환 즉시)
+  elapsed: 0,            // 일시정지 중에는 멈춰 있는 경과 시간(초)
+  seg: 0,                // 이어 찍기 구간 번호
+  lastSampleAt: 0,
+  blend: null,
+  replaying: false,
+  replayT: 0,
+  uiAt: 0
+};
+const recordedTake = { id: '', duration: 0, frames: [], transition: 'smooth', set: 'alley', createdAt: 0, fileName: '', motion: null };
+const takeRec = { active: false, rec: null, stream: null, chunks: [], t: 0, endAt: 0, duration: 0, prevDpr: 1, mime: '', safety: null, uiAt: 0 };
+const padState = { open: false, kind: 'ian', hold: null, holdPointer: null, uiAt: 0 };
+
+function ensureCharRuntime(c) {
+  if (c.act !== 'stand' && c.act !== 'walk' && c.act !== 'run' && c.act !== 'exit') c.act = 'stand';
+  if (typeof c.opacity !== 'number' || !Number.isFinite(c.opacity)) c.opacity = 1;
+  if (typeof c.gone !== 'boolean') c.gone = false;
+}
+function resetCharRuntime(kind) {
+  const c = state.chars[kind];
+  c.act = 'stand'; c.opacity = 1; c.gone = false;
+  exitAnim[kind] = null; exitHome[kind] = null;
+  const d = charDyn[kind];
+  d.phase = 0; d.swing = 0; d.armSwing = 0; d.kneeL = 0; d.kneeR = 0; d.lean = 0; d.bob = 0; d.moving = false;
+}
+function effectiveAct(kind) {
+  const c = state.chars[kind];
+  if (!c) return 'stand';
+  if (c.gone) return 'gone';
+  if (c.act === 'exit') return 'exit';
+  if (c.act === 'run') return 'run';
+  if (c.act === 'walk') return 'walk';
+  return charDyn[kind] && charDyn[kind].moving ? 'walk' : 'stand';
+}
+
+// ── 캐릭터 투명도(페이드아웃) — 캐릭터별로만 재질을 복제해 투명도를 적용하고, 1이면 원래 재질로 되돌린다 ──
+function syncCharOpacity(kind) {
+  const c = state.chars[kind], rig = rigs[kind];
+  if (!c || !rig || !personMeshes[kind]) return;
+  const op = clamp(typeof c.opacity === 'number' ? c.opacity : 1, 0, 1);
+  if (Math.abs(op - _opApplied[kind]) >= 0.004) {
+    _opApplied[kind] = op;
+    const meshes = personMeshes[kind];
+    if (op >= 0.999) {
+      meshes.forEach((m) => { if (m.userData._origMat) { m.material = m.userData._origMat; delete m.userData._origMat; } });
+    } else {
+      meshes.forEach((m) => {
+        if (!m.userData._origMat) m.userData._origMat = m.material;
+        let fm = fadeCache[kind].get(m.userData._origMat);
+        if (!fm) {
+          fm = m.userData._origMat.clone();
+          fm.transparent = true;
+          fadeCache[kind].set(m.userData._origMat, fm);
+        }
+        fm.opacity = op;
+        m.material = fm;
+      });
+    }
+  }
+  const wantVis = rig.cutAllowed !== false && !c.gone && op > 0.02;
+  if (rig.root.visible !== wantVis) rig.root.visible = wantVis;
+}
+
+/* ── 캐릭터 행동(서기·걷기·달리기·퇴장) · 방향키 ── */
+function screenDir(code) {
+  const b = cameraBasis();
+  if (code === 'up') return { x: b.fwd.x, z: b.fwd.z };
+  if (code === 'down') return { x: -b.fwd.x, z: -b.fwd.z };
+  if (code === 'left') return { x: -b.right.x, z: -b.right.z };
+  if (code === 'right') return { x: b.right.x, z: b.right.z };
+  return null;
+}
+function applyDpadStep(kind, code, dist, rot) {
+  const c = state.chars[kind];
+  if (!c || c.gone) return false;
+  ensureCharRuntime(c);
+  if (code === 'rotL' || code === 'rotR') {
+    c.ry = Math.round(wrapDeg180(c.ry + (code === 'rotR' ? rot : -rot)));
+  } else {
+    const d = screenDir(code); if (!d) return false;
+    const b = SETS[state.set].bounds;
+    c.x = +clamp(c.x + d.x * dist, b.x[0], b.x[1]).toFixed(4);
+    c.z = +clamp(c.z + d.z * dist, b.z[0], b.z[1]).toFixed(4);
+    if (Math.abs(d.x) + Math.abs(d.z) > 1e-6) c.ry = Math.round(wrapDeg180(Math.atan2(d.x, d.z) * 180 / Math.PI));
+  }
+  syncUI(); refreshPrompt();
+  return true;
+}
+function setCharAction(kind, action) {
+  const c = state.chars[kind];
+  if (!c) return false;
+  ensureCharRuntime(c);
+  if (action === 'exit') return startExit(kind);
+  if (c.gone) reappearChar(kind, true);
+  exitAnim[kind] = null;
+  if (action === 'stand') { c.act = 'stand'; c.pose = 'standing'; }
+  else if (action === 'walk') { c.act = 'walk'; c.pose = 'walking'; }
+  else if (action === 'run') { c.act = 'run'; c.pose = 'walking'; }
+  const rig = rigs[kind];
+  rig.tgt = poseTarget(kind, c.pose);
+  syncUI(); refreshPrompt(); updateCharPad();
+  const label = ACT_KO[action] || action;
+  toast(`${KO_NAME[kind]} ${label}${action === 'walk' || action === 'run' ? ' — 방향키(↑↓←→)를 누르면 그 방향으로 이동' : ''}`, 1600);
+  return true;
+}
+function reappearChar(kind, silent = false) {
+  const c = state.chars[kind];
+  if (!c) return false;
+  ensureCharRuntime(c);
+  const home = exitHome[kind];
+  if (home) { c.x = home.x; c.z = home.z; c.ry = home.ry; }
+  c.gone = false; c.opacity = 1; c.act = 'stand'; c.pose = 'standing';
+  exitAnim[kind] = null; exitHome[kind] = null;
+  rigs[kind].tgt = poseTarget(kind, 'standing');
+  syncUI(); refreshPrompt(); updateCharPad();
+  if (!silent) toast(`${KO_NAME[kind]} 다시 등장`, 1500);
+  return true;
+}
+function startExit(kind) {
+  const c = state.chars[kind];
+  if (!c) return false;
+  ensureCharRuntime(c);
+  if (c.gone || c.act === 'exit') { toast(`${KO_NAME[kind]}은(는) 이미 장면 밖이거나 나가는 중이에요 — [서기]를 누르면 다시 등장합니다`, 1900); return false; }
+  const f = bodyForward(kind);
+  const basis = cameraBasis();
+  const df = f.dot(basis.fwd), dr = f.dot(basis.right);
+  let dx = f.x, dz = f.z;
+  let dirNote = '바라보는 방향';
+  if (Math.abs(dr) < 0.25 && df > 0.25) {
+    // 카메라 깊이 쪽으로만 향하면(화면 밖으로 안 나가짐) 가장 가까운 화면 옆면으로 나간다
+    const side = ((c.x - state.cam.tx) * basis.right.x + (c.z - state.cam.tz) * basis.right.z) >= 0 ? 1 : -1;
+    dx = basis.right.x * side; dz = basis.right.z * side;
+    dirNote = side >= 0 ? '화면 오른쪽 바깥' : '화면 왼쪽 바깥';
+    c.ry = Math.round(wrapDeg180(Math.atan2(dx, dz) * 180 / Math.PI));
+  }
+  const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
+  const halfW = state.cam.radius * Math.sin(state.cam.phi) * Math.tan(deg(state.cam.fov) / 2) * (16 / 9);
+  const dist = clamp(halfW * 2 + 1.6, 3.0, 7.0);
+  exitHome[kind] = { x: c.x, z: c.z, ry: c.ry };
+  exitAnim[kind] = { t: 0, dur: EXIT_DUR, dx, dz, dist, dirNote };
+  c.act = 'exit'; c.pose = 'walking';
+  rigs[kind].tgt = poseTarget(kind, 'walking');
+  syncUI(); refreshPrompt(); updateCharPad();
+  toast(`${KO_NAME[kind]} 퇴장 — ${dirNote} 쪽으로 ${EXIT_DUR.toFixed(1)}초 이동하며 페이드아웃`, 2000);
+  return true;
+}
+
+function updateCharDynamics(rawDt) {
+  const dtr = Math.min(0.25, rawDt);
+  ['ian', 'david'].forEach((kind) => {
+    const c = state.chars[kind];
+    ensureCharRuntime(c);
+    const d = charDyn[kind];
+    d.moving = false;
+    // 1) 방향키를 누르고 있는 동안 이동/회전
+    if (padState.hold && state.selected === kind && !c.gone && c.act !== 'exit') {
+      const code = padState.hold;
+      if (code === 'rotL' || code === 'rotR') {
+        applyDpadStep(kind, code, 0, PAD_ROT_SPEED * dtr);
+      } else {
+        const sp = c.act === 'run' ? PAD_RUN_SPEED : PAD_MOVE_SPEED;
+        applyDpadStep(kind, code, sp * dtr, 0);
+        d.moving = true;
+      }
+    }
+    // 2) 퇴장 트윈 — 1.8초 동안 바라보는 방향으로 이동 + 뒤쪽 50% 구간에서 페이드아웃
+    const ex = exitAnim[kind];
+    if (ex && !c.gone) {
+      ex.t += dtr;
+      const u = clamp(ex.t / ex.dur, 0, 1);
+      const ease = smooth01(u);
+      c.x = +(exitHome[kind].x + ex.dx * ex.dist * ease).toFixed(4);
+      c.z = +(exitHome[kind].z + ex.dz * ex.dist * ease).toFixed(4);
+      c.opacity = +(1 - smooth01(clamp((u - 0.5) / 0.5, 0, 1))).toFixed(3);
+      if (padState.open && performance.now() - (padState.uiAt || 0) > 120) { padState.uiAt = performance.now(); updateCharPad(); }
+      if (u >= 1) {
+        c.gone = true; c.opacity = 0; c.act = 'stand'; c.pose = 'standing';
+        exitAnim[kind] = null;
+        rigs[kind].tgt = poseTarget(kind, 'standing');
+        syncUI(); refreshPrompt(); updateCharPad();
+        toast(`${KO_NAME[kind]} 퇴장 완료 — 장면에서 사라졌습니다 ([서기] 또는 캐릭터 칩으로 다시 등장)`, 2200);
+      }
+    }
+    // 3) 걷기/달리기/퇴장 gait — 팔·다리 스윙, 달리기는 바운스 + 상체 앞 기울임
+    const act = effectiveAct(kind);
+    const gait = (act === 'run' || act === 'exit') ? 'run' : (act === 'walk' ? 'walk' : null);
+    if (gait && !c.gone) {
+      const run = gait === 'run';
+      const freq = run ? 2.7 : 1.85;                 // 초당 사이클(Hz)
+      d.phase += Math.PI * 2 * freq * dtr;
+      const s = Math.sin(d.phase);
+      d.swing = (run ? 0.78 : 0.42) * s;
+      d.armSwing = (run ? 0.70 : 0.36) * s;
+      d.kneeL = Math.max(0, Math.sin(d.phase - 0.7)) * (run ? 1.05 : 0.72);
+      d.kneeR = Math.max(0, Math.sin(d.phase + Math.PI - 0.7)) * (run ? 1.05 : 0.72);
+      d.lean = run ? 0.24 : 0.03;
+      d.bob = run ? 0.055 * Math.abs(Math.sin(d.phase)) : 0.012 * Math.abs(Math.sin(d.phase));
+    } else {
+      d.swing = 0; d.armSwing = 0; d.kneeL = 0; d.kneeR = 0; d.lean = 0; d.bob = 0;
+    }
+  });
+}
+
+/* ── 쉬운 촬영: 촬영 시작 → 일시정지(구도 변경) → 이어 찍기(부드럽게 1.2s / 컷 즉시) → 정지 → 씬 다시 보기 ── */
+function captureStageState() {
+  return {
+    cam: { theta: state.cam.theta, phi: state.cam.phi, radius: state.cam.radius, tx: state.cam.tx, ty: state.cam.ty, tz: state.cam.tz, fov: state.cam.fov },
+    chars: {
+      ian: { x: state.chars.ian.x, z: state.chars.ian.z, ry: state.chars.ian.ry, headYaw: state.chars.ian.headYaw, headPitch: state.chars.ian.headPitch },
+      david: { x: state.chars.david.x, z: state.chars.david.z, ry: state.chars.david.ry, headYaw: state.chars.david.headYaw, headPitch: state.chars.david.headPitch }
+    }
+  };
+}
+function sampleTakeFrame(extra = {}) {
+  const ch = (k) => {
+    const c = state.chars[k];
+    return {
+      x: +c.x.toFixed(3), z: +c.z.toFixed(3), ry: +c.ry.toFixed(2), headYaw: +c.headYaw.toFixed(2), headPitch: +c.headPitch.toFixed(2),
+      pose: c.pose, act: effectiveAct(k), opacity: +(typeof c.opacity === 'number' ? c.opacity : 1).toFixed(3), gone: !!c.gone
+    };
+  };
+  return {
+    t: +shoot.elapsed.toFixed(3), seg: shoot.seg, cutFromPrev: !!extra.cutFromPrev,
+    set: state.set, light: state.light, fog: +state.fog.toFixed(4),
+    cam: { theta: +state.cam.theta.toFixed(4), phi: +state.cam.phi.toFixed(4), radius: +state.cam.radius.toFixed(3), tx: +state.cam.tx.toFixed(3), ty: +state.cam.ty.toFixed(3), tz: +state.cam.tz.toFixed(3), fov: +state.cam.fov.toFixed(2) },
+    chars: { ian: ch('ian'), david: ch('david') }
+  };
+}
+function pushTakeFrame(extra = {}) {
+  recordedTake.frames.push(sampleTakeFrame(extra));
+  shoot.lastSampleAt = performance.now();
+}
+function setShootTransition(t) {
+  shoot.transition = t === 'cut' ? 'cut' : 'smooth';
+  updateShootUI();
+  toast(shoot.transition === 'cut'
+    ? '이어 찍기 전환: 컷 전환 — 일시정지 뒤 구도를 바꾸면 그 자리에서 즉시 컷으로 이어집니다'
+    : '이어 찍기 전환: 부드럽게 이동 — 일시정지 뒤 구도를 바꾸면 1.2초 동안 부드럽게 이어집니다', 2000);
+}
+function startShoot() {
+  if (shoot.status === 'recording' || shoot.status === 'paused') return false;
+  if (playback.recording) { toast('타임라인 ● REC가 끝난 뒤에 시작해 주세요', 2200); return false; }
+  if (takeRec.active) { toast('💾 WebM 저장이 끝난 뒤에 시작해 주세요', 2000); return false; }
+  if (playback.playing) { playback.playing = false; updatePlayUI(); }
+  if (shoot.replaying) stopTakeReplay(true);
+  recordedTake.frames = [];
+  recordedTake.id = 'take_' + Date.now().toString(36);
+  recordedTake.duration = 0; recordedTake.createdAt = Date.now();
+  recordedTake.transition = shoot.transition; recordedTake.set = state.set; recordedTake.fileName = ''; recordedTake.motion = null;
+  shoot.status = 'recording'; shoot.elapsed = 0; shoot.seg = 0; shoot.blend = null;
+  shoot.lastSampleAt = performance.now(); shoot.uiAt = 0;
+  pushTakeFrame();
+  updateShootUI(); updateTakeSummary(); refreshPrompt();
+  toast('● 촬영 시작 — 지금부터 움직이는 구도가 그대로 기록됩니다. 구도를 바꾸려면 [⏸ 일시정지]', 2400);
+  return true;
+}
+function pauseShoot() {
+  if (shoot.status !== 'recording') return false;
+  if (shoot.blend) applyBlendState(performance.now() + 1e6);
+  shoot.blend = null;
+  shoot.status = 'paused';
+  pushTakeFrame();   // 일시정지 순간 프레임
+  updateShootUI();
+  toast(`⏸ 일시정지 ${shoot.elapsed.toFixed(1)}s — 카메라·인형 위치·행동·조명을 바꾼 뒤 [▶ 이어 찍기] (${shoot.transition === 'smooth' ? '부드럽게 이동 1.2초' : '컷 전환 즉시'})`, 2800);
+  return true;
+}
+function applyBlendState(now) {
+  const b = shoot.blend; if (!b) return true;
+  const u = clamp((now - b.t0) / 1000 / SHOOT_BLEND_S, 0, 1);
+  const s = smooth01(u);
+  const f = b.from, t = b.to;
+  ['theta', 'phi', 'radius', 'tx', 'ty', 'tz', 'fov'].forEach((k) => { state.cam[k] = mixNum(f.cam[k], t.cam[k], s); });
+  ['ian', 'david'].forEach((k) => {
+    const fc = f.chars[k], tc = t.chars[k], c = state.chars[k];
+    c.x = mixNum(fc.x, tc.x, s); c.z = mixNum(fc.z, tc.z, s);
+    c.ry = wrapDeg180(fc.ry + wrapDeg180(tc.ry - fc.ry) * s);
+    c.headYaw = mixNum(fc.headYaw, tc.headYaw, s); c.headPitch = mixNum(fc.headPitch, tc.headPitch, s);
+  });
+  if (u >= 1 - 1e-6) { shoot.blend = null; return true; }
+  return false;
+}
+function resumeShoot() {
+  if (shoot.status !== 'paused') return false;
+  const fr = recordedTake.frames;
+  const last = fr[fr.length - 1];
+  shoot.seg += 1;
+  const cut = shoot.transition === 'cut';
+  shoot.blend = null;
+  if (cut) {
+    // 컷 전환: 지금 무대 그대로 즉시 스냅해 새 구간 시작
+    shoot.status = 'recording';
+    pushTakeFrame({ cutFromPrev: true });
+  } else {
+    // 부드럽게 이동: 마지막 촬영 프레임 상태 → 지금 무대 상태로 1.2초 smoothstep 보간하며 이어 기록
+    const from = last ? {
+      cam: { ...last.cam },
+      chars: {
+        ian: { x: last.chars.ian.x, z: last.chars.ian.z, ry: last.chars.ian.ry, headYaw: last.chars.ian.headYaw, headPitch: last.chars.ian.headPitch },
+        david: { x: last.chars.david.x, z: last.chars.david.z, ry: last.chars.david.ry, headYaw: last.chars.david.headYaw, headPitch: last.chars.david.headPitch }
+      }
+    } : captureStageState();
+    shoot.blend = { from, to: captureStageState(), t0: performance.now() };
+    shoot.status = 'recording';
+    applyBlendState(performance.now());
+    pushTakeFrame();
+  }
+  shoot.lastSampleAt = performance.now();
+  updateShootUI();
+  toast(cut ? `▶ 이어 찍기 — 컷 전환(즉시 스냅)으로 ${shoot.elapsed.toFixed(1)}s부터 이어 기록` : `▶ 이어 찍기 — 1.2초 부드럽게 이동한 뒤 ${shoot.elapsed.toFixed(1)}s부터 이어 기록`, 2400);
+  return true;
+}
+function stopShoot() {
+  if (shoot.status !== 'recording' && shoot.status !== 'paused') return false;
+  if (shoot.blend) applyBlendState(performance.now() + 1e6);
+  shoot.blend = null;
+  if (shoot.status === 'recording') pushTakeFrame();
+  shoot.status = 'done';
+  recordedTake.duration = +shoot.elapsed.toFixed(3);
+  analyzeTakeMotion();
+  updateShootUI(); updateTakeSummary(); refreshPrompt();
+  toast(`■ 촬영 정지 — ${recordedTake.duration.toFixed(1)}s 씬 저장됨 · [▶ 씬 다시 보기] / [💾 WebM 저장] / [📋 동선 프롬프트 복사]`, 3200);
+  return true;
+}
+function newTake() {
+  if (shoot.status === 'recording' || shoot.status === 'paused') return false;
+  if (shoot.replaying) stopTakeReplay(true);
+  recordedTake.frames = []; recordedTake.duration = 0; recordedTake.id = ''; recordedTake.motion = null; recordedTake.fileName = '';
+  shoot.status = 'idle'; shoot.elapsed = 0; shoot.seg = 0; shoot.blend = null;
+  updateShootUI(); updateTakeSummary(); refreshPrompt();
+  toast('↺ 새 촬영 준비 — [● 촬영 시작]을 누르면 처음부터 새로 기록합니다', 1800);
+  return true;
+}
+
+/* ── 촬영본 다시 보기 ── */
+function takeFramePairAt(t) {
+  const fr = recordedTake.frames;
+  if (!fr.length) return null;
+  if (fr.length === 1 || t <= fr[0].t) return { a: fr[0], b: null, s: 0 };
+  const last = fr[fr.length - 1];
+  if (t >= last.t) return { a: last, b: null, s: 0 };
+  let lo = 0, hi = fr.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (fr[mid].t <= t) lo = mid; else hi = mid; }
+  const a = fr[lo], b = fr[hi];
+  if (b.cutFromPrev || b.seg !== a.seg) return { a, b: null, s: 0 };  // 컷 경계는 보간 없이 즉시
+  const span = b.t - a.t;
+  return { a, b, s: span > 1e-6 ? smooth01((t - a.t) / span) : 0 };
+}
+function applyTakeFrameMix(a, b, s) {
+  if (a.set && SETS[a.set] && a.set !== state.set) {
+    showSet(a.set); setSliderRanges(); state.selectedProp = null;
+    rebuildProps(); updateBackdropMesh(); renderPropButtons(); updatePropHelper();
+  }
+  if (a.light && LIGHTS[a.light] && a.light !== state.light) applyLighting(a.light, { keepFog: true });
+  if (typeof a.fog === 'number') { state.fog = mixNum(a.fog, b ? b.fog : a.fog, s); scene.fog.density = state.fog; }
+  ['theta', 'phi', 'radius', 'tx', 'ty', 'tz', 'fov'].forEach((k) => { state.cam[k] = mixNum(a.cam[k], b ? b.cam[k] : a.cam[k], s); });
+  ['ian', 'david'].forEach((k) => {
+    const fa = a.chars[k], fb = b ? b.chars[k] : null, c = state.chars[k];
+    ensureCharRuntime(c);
+    c.x = mixNum(fa.x, fb ? fb.x : fa.x, s); c.z = mixNum(fa.z, fb ? fb.z : fa.z, s);
+    c.ry = fb ? fa.ry + wrapDeg180(fb.ry - fa.ry) * s : fa.ry;
+    c.headYaw = mixNum(fa.headYaw, fb ? fb.headYaw : fa.headYaw, s);
+    c.headPitch = mixNum(fa.headPitch, fb ? fb.headPitch : fa.headPitch, s);
+    c.pose = fa.pose;
+    c.act = (fa.act === 'exit' || fa.act === 'walk' || fa.act === 'run') ? fa.act : 'stand';
+    c.gone = !!fa.gone && (!fb || !!fb.gone);
+    c.opacity = mixNum(fa.opacity, fb ? fb.opacity : fa.opacity, s);
+    exitAnim[k] = null;
+    rigs[k].tgt = poseTarget(k, c.pose);
+  });
+  state.cameraPreset = 'custom';
+  state.cameraFocus = 'both';
+}
+function applyTakeAt(t) {
+  const p = takeFramePairAt(t); if (!p) return;
+  applyTakeFrameMix(p.a, p.b, p.s);
+}
+function stopTakeReplay(silent = false) {
+  if (!shoot.replaying) return;
+  shoot.replaying = false;
+  updateShootUI(); syncUI(); refreshPrompt();
+  if (!silent) toast('다시 보기 정지', 1200);
+}
+function toggleTakeReplay() {
+  if (shoot.replaying) { stopTakeReplay(); return false; }
+  if (shoot.status !== 'done' || !recordedTake.frames.length) { toast('먼저 [● 촬영 시작] → [■ 정지]로 촬영본을 만들어 주세요', 2200); return false; }
+  if (takeRec.active) return false;
+  shoot.replaying = true; shoot.replayT = 0;
+  applyTakeAt(0);
+  updateShootUI(); syncUI(); refreshPrompt();
+  toast(`▶ 씬 다시 보기 — ${recordedTake.duration.toFixed(1)}s 촬영본을 처음부터 끝까지 그대로 재생`, 2000);
+  return true;
+}
+
+/* ── 촬영본 WebM 저장: 가이드 숨김 1280×720으로 촬영본 1회를 깨끗하게 재생하며 MediaRecorder 녹화 ── */
+function saveTakeWebm() {
+  if (takeRec.active) return false;
+  if (shoot.status !== 'done' || !recordedTake.frames.length) { toast('먼저 [● 촬영 시작] → [■ 정지]로 촬영본을 만들어 주세요', 2200); return false; }
+  if (!recSupported()) {
+    toast('이 브라우저는 MediaRecorder / canvas.captureStream 영상 녹화를 지원하지 않아요 — Chrome·Edge 최신 버전에서 열어 주세요 (구도 PNG 저장은 그대로 됩니다)', 3400);
+    return false;
+  }
+  const mime = pickRecMime();
+  try {
+    if (shoot.replaying) stopTakeReplay(true);
+    takeRec.prevDpr = renderer.getPixelRatio();
+    capturing = true;
+    setGuidesVisible(false);
+    document.body.classList.add('is-capturing');
+    renderer.setPixelRatio(1);
+    renderer.setSize(PNG_W, PNG_H, false);
+    applyTakeAt(0);
+    renderer.render(scene, camera);
+    const stream = canvas.captureStream(30);
+    const opts = { videoBitsPerSecond: 6000000 };
+    if (mime) opts.mimeType = mime;
+    const rec = new MediaRecorder(stream, opts);
+    takeRec.chunks = []; takeRec.stream = stream; takeRec.rec = rec;
+    rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) takeRec.chunks.push(ev.data); };
+    rec.onerror = (ev) => { toast('WebM 저장 오류: ' + ((ev && ev.error && ev.error.name) || '알 수 없는 오류'), 2400); finishTakeWebm(); };
+    rec.onstop = () => finalizeTakeWebm();
+    takeRec.active = true; takeRec.mime = mime;
+    takeRec.t = 0; takeRec.endAt = 0; takeRec.duration = Math.max(0.3, recordedTake.duration);
+    rec.start(100);
+    updateShootUI(); updateCharPad(); updatePropLabels();
+    toast(`💾 촬영본 1회 재생을 ${PNG_W}×${PNG_H} WebM으로 저장합니다 (${takeRec.duration.toFixed(1)}s${mime ? ' · ' + mime : ''})`, 2600);
+    clearTimeout(takeRec.safety);
+    takeRec.safety = setTimeout(() => { if (takeRec.active) finishTakeWebm(); }, (takeRec.duration + 8) * 1000);
+    return true;
+  } catch (e) {
+    cleanupTakeRec();
+    toast('WebM 저장을 시작하지 못했어요: ' + ((e && e.message) || e), 2600);
+    return false;
+  }
+}
+function finishTakeWebm() {
+  clearTimeout(takeRec.safety);
+  const rec = takeRec.rec;
+  if (!rec) { cleanupTakeRec(); return; }
+  try { if (rec.state !== 'inactive') { rec.stop(); return; } } catch (e) { /* 아래에서 직접 정리 */ }
+  finalizeTakeWebm();
+}
+function finalizeTakeWebm() {
+  if (!takeRec.active && !takeRec.rec) return;
+  const chunks = takeRec.chunks; takeRec.chunks = [];
+  const setName = recordedTake.set || state.set;
+  const lightName = recordedTake.frames[0] ? recordedTake.frames[0].light : state.light;
+  cleanupTakeRec();
+  let blob = null;
+  try { blob = new Blob(chunks, { type: 'video/webm' }); } catch (e) { blob = null; }
+  if (!blob || !blob.size) { toast('저장된 영상 데이터가 비어 있어요 — 다시 시도해 주세요', 2400); return; }
+  const name = `zanyeo_${setName}_${lightName}_take_${stamp()}_${PNG_W}x${PNG_H}.webm`;
+  recordedTake.fileName = name;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 6000);
+  toast(`💾 촬영본 WebM 저장 완료 (${PNG_W}×${PNG_H}, ${(blob.size / 1024).toFixed(0)}KB): ${name}`, 3200);
+}
+function cleanupTakeRec() {
+  const st = takeRec.stream; takeRec.stream = null; takeRec.rec = null;
+  if (st) { try { st.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ } }
+  takeRec.active = false; takeRec.endAt = 0; clearTimeout(takeRec.safety);
+  renderer.setPixelRatio(takeRec.prevDpr || 1);
+  renderer.setSize(cssW, cssH, false);
+  camera.aspect = 16 / 9; camera.updateProjectionMatrix();
+  renderer.render(scene, camera);
+  setGuidesVisible(true);
+  document.body.classList.remove('is-capturing');
+  capturing = false;
+  updateShootUI(); updateCharPad(); updatePropLabels(); syncUI(); refreshPrompt();
+}
+
+/* ── 동선 기반 자동 프롬프트(촬영본): 카메라 이동(push-in/pull-back/pan/cut) + 인물 행동(걷기/달리기/퇴장) ── */
+function takeSnap(f) {
+  const ch = (k) => ({ x: f.chars[k].x, z: f.chars[k].z, ry: f.chars[k].ry, headYaw: f.chars[k].headYaw, headPitch: f.chars[k].headPitch, pose: f.chars[k].pose });
+  return { cam: f.cam, chars: { ian: ch('ian'), david: ch('david') } };
+}
+function takeSegments() {
+  const segs = [];
+  recordedTake.frames.forEach((f) => {
+    let s = segs[segs.length - 1];
+    if (!s || s.seg !== f.seg) { s = { seg: f.seg, t0: f.t, t1: f.t, cutFromPrev: !!f.cutFromPrev, first: f, last: f, n: 0 }; segs.push(s); }
+    s.t1 = f.t; s.last = f; s.n++;
+  });
+  return segs;
+}
+function takeActionPhrases(first) {
+  const fr = recordedTake.frames;
+  const en = [], ko = [];
+  if (fr.length < 2) return { en, ko };
+  const basis = kfCamBasis(first.cam);
+  ['ian', 'david'].forEach((k) => {
+    const nm = NAME[k], kok = KO_NAME[k];
+    const runs = [];
+    fr.forEach((f) => {
+      const c = f.chars[k];
+      const a = c.gone ? 'gone' : (c.act || 'stand');
+      let r = runs[runs.length - 1];
+      if (!r || r.act !== a) { r = { act: a, t0: f.t, t1: f.t, x0: c.x, z0: c.z, x1: c.x, z1: c.z }; runs.push(r); }
+      r.t1 = f.t; r.x1 = c.x; r.z1 = c.z;
+    });
+    const dirWord = (dx, dz) => {
+      const dr = dx * basis.right.x + dz * basis.right.z, df = dx * basis.fwd.x + dz * basis.fwd.z;
+      if (Math.abs(dr) >= Math.abs(df)) return { en: dr >= 0 ? 'screen-right' : 'screen-left', ko: dr >= 0 ? '화면 오른쪽' : '화면 왼쪽' };
+      return { en: df >= 0 ? 'away from the camera' : 'toward the camera', ko: df >= 0 ? '카메라 먼 쪽으로' : '카메라 쪽으로' };
+    };
+    runs.forEach((r, i) => {
+      const dur = Math.max(0, r.t1 - r.t0);
+      const dist = Math.hypot(r.x1 - r.x0, r.z1 - r.z0);
+      if (r.act === 'walk' || r.act === 'run') {
+        if (dur < 0.15 && dist < 0.05) return;
+        const dw = dist > 0.08 ? dirWord(r.x1 - r.x0, r.z1 - r.z0) : null;
+        const verbEn = r.act === 'run' ? 'runs' : 'walks', verbKo = r.act === 'run' ? '달리기' : '걷기';
+        en.push(`${nm} ${verbEn}${dw ? ' ' + dw.en : ' in place'} (${dur.toFixed(1)}s${dist > 0.08 ? `, ${dist.toFixed(1)}m` : ''})`);
+        ko.push(`${kok} ${verbKo}${dw ? ' ' + dw.ko : ' 제자리'} (${dur.toFixed(1)}s${dist > 0.08 ? `, ${dist.toFixed(1)}m` : ''})`);
+      } else if (r.act === 'exit' && dur >= 0.1) {
+        const dw = dist > 0.08 ? dirWord(r.x1 - r.x0, r.z1 - r.z0) : null;
+        en.push(`${nm} exits the scene${dw ? ' ' + dw.en : ''} and fades out (${dur.toFixed(1)}s)`);
+        ko.push(`${kok} 퇴장 — ${dw ? dw.ko + '으로' : ''} 나가며 페이드아웃(사라짐, ${dur.toFixed(1)}s)`);
+      } else if (r.act === 'stand' && i > 0 && runs[i - 1].act === 'gone') {
+        en.push(`${nm} re-enters the scene`);
+        ko.push(`${kok} 다시 등장`);
+      }
+    });
+  });
+  return { en, ko };
+}
+function takeMotionAnalysis() {
+  const fr = recordedTake.frames;
+  if (shoot.status !== 'done' || fr.length < 2) return null;
+  const first = fr[0], last = fr[fr.length - 1];
+  const dur = Math.max(0, recordedTake.duration || last.t);
+  const segs = takeSegments();
+  const cuts = segs.filter((s) => s.cutFromPrev);
+  const overall = motionPhrases(motionDelta(takeSnap(first), takeSnap(last)));
+  const act = takeActionPhrases(first);
+  const camEn = overall.en.filter((e) => /camera|lens|the two/.test(e));
+  const camKo = overall.ko.filter((k) => /카메라|렌즈|두 사람/.test(k));
+  const en1 = `MOTION DIRECTION (from take): ${dur.toFixed(1)}s ${segs.length <= 1 ? 'single continuous take' : `${segs.length} segments`}${cuts.length ? `, ${cuts.length} hard cut${cuts.length > 1 ? 's' : ''} at ${cuts.map((s) => s.t0.toFixed(1) + 's').join(', ')}` : ''}. Overall: ${[...camEn, ...act.en].join('; ') || 'holds the same framing and placement'}.`;
+  const detailEn = [];
+  segs.forEach((s, i) => {
+    if (i === 0) return;
+    const ph = motionPhrases(motionDelta(takeSnap(s.first), takeSnap(s.last)));
+    const cE = ph.en.filter((e) => /camera|lens|the two/.test(e));
+    detailEn.push(`${s.t0.toFixed(1)}s ${s.cutFromPrev ? 'HARD CUT (instant snap)' : 'smooth 1.2s move-in'} → ${s.t1.toFixed(1)}s: ${cE.length ? cE.join('; ') : 'camera holds'}`);
+  });
+  const en = [en1, detailEn.length ? `TAKE SEGMENTS: ${detailEn.join(' | ')}.` : ''].filter(Boolean).join('\n');
+  const segKo = segs.map((s, i) => i === 0 ? `0.0~${s.t1.toFixed(1)}s` : `${s.t0.toFixed(1)}s ${s.cutFromPrev ? '컷 전환(즉시)' : '부드럽게 이어 찍기(1.2s 보간)'} → ${s.t1.toFixed(1)}s`).join(' / ');
+  const ko = `MOTION SUMMARY (한국어 · 촬영본): ${dur.toFixed(1)}초 · 구간 ${segs.length}개(${segKo}) · ${[...camKo, ...act.ko].join(' · ') || '구도 유지'}${cuts.length ? ` · 컷 전환 ${cuts.length}회` : ''}`;
+  return { en, ko, text: [en, ko].join('\n'), dur, segments: segs.length, cuts: cuts.length, actions: act };
+}
+function analyzeTakeMotion() {
+  recordedTake.motion = takeMotionAnalysis();
+  return recordedTake.motion;
+}
+function takeMotionText() {
+  if (shoot.status !== 'done' || recordedTake.frames.length < 2) return '';
+  const m = recordedTake.motion || analyzeTakeMotion();
+  return m ? m.text : '';
+}
+function takeMotionPrompt() { return takeMotionText(); }
+async function copyTakeMotion() {
+  const text = takeMotionText();
+  if (!text) { toast('먼저 [● 촬영 시작] → [■ 정지]로 촬영본을 만들어 주세요', 2000); return false; }
+  const ok = await copyText(text);
+  toast(ok ? '촬영본 동선 프롬프트 복사됨 — Google Flow 프롬프트/씨캣 대화에 붙여 넣으세요' : '복사 실패', 2200);
+  return ok;
+}
+
+/* ── 쉬운 촬영·패드 UI 갱신 ── */
+function updateTakeSummary() {
+  const el = $('#takeSummary'); if (!el) return;
+  const m = shoot.status === 'done' ? (recordedTake.motion || analyzeTakeMotion()) : null;
+  if (m && m.ko) { el.hidden = false; el.textContent = m.ko; } else { el.hidden = true; el.textContent = ''; }
+}
+function updateShootUI() {
+  const st = shoot.status;
+  const busy = st === 'recording' || st === 'paused';
+  const bs = $('#btnShootStart'), bp = $('#btnShootPause'), bz = $('#btnShootStop');
+  if (bs) { bs.disabled = busy || takeRec.active; bs.classList.toggle('is-recording', st === 'recording'); }
+  if (bp) { bp.disabled = !busy || takeRec.active; bp.textContent = st === 'paused' ? '▶ 이어 찍기' : '⏸ 일시정지'; bp.classList.toggle('is-resume', st === 'paused'); }
+  if (bz) { bz.disabled = !busy || takeRec.active; }
+  $$('[data-transition]').forEach((b) => b.classList.toggle('is-active', b.dataset.transition === shoot.transition));
+  const rs = $('#easyRecState');
+  if (rs) {
+    if (st === 'recording') rs.textContent = `● REC ${shoot.elapsed.toFixed(1)}s — 지금 움직임이 그대로 기록 중${shoot.blend ? ' (부드럽게 이동 중…)' : ''}`;
+    else if (st === 'paused') rs.textContent = `⏸ ${shoot.elapsed.toFixed(1)}s 일시정지 — 구도를 바꾼 뒤 [▶ 이어 찍기] (${shoot.transition === 'smooth' ? '부드럽게 이동 1.2s' : '컷 전환 즉시'})`;
+    else if (st === 'done') rs.textContent = `■ 정지 — ${recordedTake.duration.toFixed(1)}s 촬영본 저장됨 (${recordedTake.frames.length}프레임) · [▶ 씬 다시 보기]로 전체 흐름 확인`;
+    else rs.textContent = '대기 — [● 촬영 시작]을 누르면 바로 기록됩니다 · 정지 전에 [⏸ 일시정지]로 구도를 바꿔 이어 찍으세요';
+  }
+  const hasTake = st === 'done' && recordedTake.frames.length > 0;
+  const bar = $('#takeBar'); if (bar) bar.hidden = !hasTake;
+  const rp = $('#btnTakeReplay'); if (rp) rp.textContent = shoot.replaying ? '■ 보기 정지' : '▶ 씬 다시 보기';
+  const wb = $('#btnTakeWebm'); if (wb) { wb.disabled = !hasTake || takeRec.active; wb.textContent = takeRec.active ? `● 저장 중… ${takeRec.t.toFixed(1)}/${takeRec.duration.toFixed(1)}s` : '💾 WebM 저장'; }
+  const badge = $('#recBadge'), btxt = $('#recBadgeText');
+  if (badge && btxt) {
+    let show = false, txt = '', rec = false;
+    if (st === 'recording') { show = true; rec = true; txt = `REC ${shoot.elapsed.toFixed(1)}s`; }
+    else if (st === 'paused') { show = true; txt = `PAUSE ${shoot.elapsed.toFixed(1)}s`; }
+    else if (takeRec.active) { show = true; rec = true; txt = `REC SAVE ${takeRec.t.toFixed(1)}/${takeRec.duration.toFixed(1)}s`; }
+    else if (shoot.replaying) { show = true; txt = `REPLAY ${shoot.replayT.toFixed(1)} / ${recordedTake.duration.toFixed(1)}s`; }
+    badge.hidden = !show; badge.classList.toggle('is-rec', rec);
+    btxt.textContent = txt;
+  }
+}
+function updateCharPad() {
+  const pad = $('#charPad'); if (!pad) return;
+  const open = padState.open && !capturing && !takeRec.active;
+  pad.hidden = !open;
+  if (!open) return;
+  const kind = state.selected;
+  padState.kind = kind;
+  const c = state.chars[kind];
+  const act = effectiveAct(kind);
+  const nm = $('#padName'); if (nm) nm.textContent = KO_NAME[kind];
+  const st = $('#padState');
+  if (st) {
+    let txt = c.gone ? '사라짐 — [서기]로 다시 등장' : (ACT_KO[act] || act);
+    if (c.act === 'exit' && exitAnim[kind]) txt += ` ${Math.round((exitAnim[kind].t / exitAnim[kind].dur) * 100)}%`;
+    st.textContent = txt;
+  }
+  $$('#charPad [data-act]').forEach((b) => {
+    b.classList.toggle('is-active', b.dataset.act === act);
+    b.disabled = b.dataset.act === 'exit' && (c.gone || c.act === 'exit');
+    if (b.dataset.act === 'stand') b.textContent = c.gone ? '다시 등장' : '서기';
+  });
+  $$('#charPad [data-dpad]').forEach((b) => { b.disabled = !!c.gone; });
+}
+function openCharPad(kind) {
+  padState.open = true;
+  if (kind === 'ian' || kind === 'david') padState.kind = kind;
+  updateCharPad();
+}
+function closeCharPad() {
+  padState.open = false; padState.hold = null; padState.holdPointer = null;
+  $$('#charPad .pad-btn.is-held').forEach((b) => b.classList.remove('is-held'));
+  updateCharPad();
+}
+
+function updateShootTick(now, rawDt) {
+  if (shoot.status === 'recording') {
+    if (shoot.blend) applyBlendState(now);
+    shoot.elapsed += Math.min(0.25, rawDt);
+    if (now - shoot.lastSampleAt >= SHOOT_SAMPLE_MS) pushTakeFrame();
+    if (now - shoot.uiAt >= 80) { shoot.uiAt = now; updateShootUI(); if (padState.open) updateCharPad(); }
+  } else if (shoot.status === 'paused') {
+    if (now - shoot.uiAt >= 200) { shoot.uiAt = now; updateShootUI(); if (padState.open) updateCharPad(); }
+  }
+  if (shoot.replaying) {
+    shoot.replayT = Math.min(recordedTake.duration, shoot.replayT + Math.min(0.25, rawDt));
+    applyTakeAt(shoot.replayT);
+    if (now - shoot.uiAt >= 80) { shoot.uiAt = now; updateShootUI(); if (padState.open) updateCharPad(); }
+    if (shoot.replayT >= recordedTake.duration - 1e-4) {
+      shoot.replaying = false;
+      syncUI(); refreshPrompt(); updateShootUI();
+      toast('▶ 씬 다시 보기 끝 — [▶ 씬 다시 보기]를 다시 누르면 처음부터 재생합니다', 1700);
+    }
+  }
+  if (takeRec.active) {
+    takeRec.t = Math.min(takeRec.duration, takeRec.t + Math.min(0.25, rawDt));
+    applyTakeAt(Math.min(takeRec.t, recordedTake.duration));
+    if (now - takeRec.uiAt >= 80) { takeRec.uiAt = now; updateShootUI(); }
+    if (takeRec.t >= takeRec.duration - 1e-4) {
+      if (!takeRec.endAt) takeRec.endAt = now + 260;
+      else if (now >= takeRec.endAt) finishTakeWebm();
+    }
+  }
+}
+
+// ── 3단계 버튼·패드 배선 ──
+$('#btnShootStart').addEventListener('click', startShoot);
+$('#btnShootPause').addEventListener('click', () => { if (shoot.status === 'paused') resumeShoot(); else pauseShoot(); });
+$('#btnShootStop').addEventListener('click', stopShoot);
+$$('[data-transition]').forEach((b) => b.addEventListener('click', () => setShootTransition(b.dataset.transition)));
+$('#btnTakeReplay').addEventListener('click', toggleTakeReplay);
+$('#btnTakeWebm').addEventListener('click', saveTakeWebm);
+$('#btnTakeMotionCopy').addEventListener('click', copyTakeMotion);
+$('#btnTakeNew').addEventListener('click', newTake);
+$('#padClose').addEventListener('click', closeCharPad);
+$('#charPad').addEventListener('pointerdown', (e) => {
+  const btn = e.target.closest('[data-dpad],[data-act]');
+  if (!btn) return;
+  e.preventDefault();
+  const kind = state.selected;
+  if (btn.dataset.act) { setCharAction(kind, btn.dataset.act); return; }
+  const code = btn.dataset.dpad; if (!code) return;
+  const c = state.chars[kind];
+  if (!c || c.gone) { toast(`${KO_NAME[kind]}은(는) 장면 밖에 있어요 — [서기]로 다시 등장`, 1700); return; }
+  // 한 번 탭: 즉시 한 걸음(0.14m) / 한 각도(12°) + 누르고 있으면 계속 이동·회전
+  applyDpadStep(kind, code, PAD_MOVE_TAP, PAD_ROT_TAP);
+  if (btn.disabled) return;
+  padState.hold = code; padState.holdPointer = e.pointerId;
+  btn.classList.add('is-held');
+  try { btn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+});
+const releasePadHold = () => {
+  if (!padState.hold) return;
+  padState.hold = null; padState.holdPointer = null;
+  $$('#charPad .pad-btn.is-held').forEach((b) => b.classList.remove('is-held'));
+};
+$('#charPad').addEventListener('pointerup', releasePadHold);
+$('#charPad').addEventListener('pointercancel', releasePadHold);
+$('#charPad').addEventListener('lostpointercapture', releasePadHold);
+
+/* ─────────────────────────────────────────────────────────────
    13. 크기 조절(16:9 무대) · 애니메이션 루프
    ───────────────────────────────────────────────────────────── */
 let cssW = 1280, cssH = 720;
@@ -3176,10 +4133,15 @@ function tick(now) {
     updatePlayUI();
   }
 
+  // 3단계: 쉬운 촬영(샘플링·보간·다시보기·WebM 저장) + 캐릭터 방향키/걷기·달리기/퇴장 동역학
+  updateShootTick(now, rawDt);
+  updateCharDynamics(rawDt);
+
   ['ian', 'david'].forEach((kind) => {
     const rig = rigs[kind];
     lerpAnim(rig.cur, rig.tgt, k);
     applyRigFrame(rig, state.chars[kind]);
+    syncCharOpacity(kind);
   });
 
   const sc = state.chars[state.selected];
@@ -3188,6 +4150,7 @@ function tick(now) {
   selRing.visible = !capturing && !!(rigs[state.selected] && rigs[state.selected].root.visible);
 
   updateCameraFromState();
+  updatePropLabels();
   updateSwapWarning();
   if (capturing) { updatePropHelper(); }
   renderer.render(scene, camera);
@@ -3216,6 +4179,8 @@ applyCameraPreset('medium', { resetTheta: true });
 updateBackdropMesh();
 renderKeyframes();
 updatePlayUI();
+ensureCharRuntime(state.chars.ian); ensureCharRuntime(state.chars.david);
+updateShootUI(); updateTakeSummary(); updateCharPad();
 resizeStage();
 syncUI();
 refreshPrompt();
@@ -3251,5 +4216,16 @@ window.__studio = {
   updatePlayUI, renderKeyframes, sortKeyframes, persistKeyframes, loadKeyframes,
   motionDelta, motionPhrases, motionAnalysis, motionPrompt, motionSummaryKo, motionSummaryText, updateMotionUI, kfCamBasis,
   recSupported, pickRecMime, startRecording, finishRecording, REC_MIMES,
-  get kfSel() { return kfSel; }
+  get kfSel() { return kfSel; },
+  // 3단계: 쉬운 촬영 3버튼 · 캐릭터 방향키/행동 패드 · 촬영본 동선 프롬프트
+  shoot, recordedTake, takeRec, padState, charDyn, exitAnim, exitHome,
+  SHOOT_SAMPLE_MS, SHOOT_BLEND_S, EXIT_DUR, PAD_MOVE_TAP, PAD_ROT_TAP, PAD_MOVE_SPEED, PAD_RUN_SPEED, PAD_ROT_SPEED, ACT_KO,
+  startShoot, pauseShoot, resumeShoot, stopShoot, newTake, setShootTransition, applyBlendState, captureStageState, sampleTakeFrame, pushTakeFrame,
+  takeFramePairAt, applyTakeFrameMix, applyTakeAt, toggleTakeReplay, stopTakeReplay,
+  saveTakeWebm, finishTakeWebm, cleanupTakeRec, takeRecSupported: recSupported,
+  takeMotionAnalysis, analyzeTakeMotion, takeMotionText, takeMotionPrompt, takeSegments, takeActionPhrases, copyTakeMotion,
+  effectiveAct, ensureCharRuntime, resetCharRuntime, syncCharOpacity, applyDpadStep, setCharAction, reappearChar, startExit, updateCharDynamics,
+  openCharPad, closeCharPad, updateCharPad, updateShootUI, updateTakeSummary, updateShootTick,
+  // 3단계 추가: 빠른 소환 프리셋 · 도형 이름표/메모 · 3D 라벨 오버레이 · SCENE OBJECTS 프롬프트
+  QUICK_PROPS, propBounds, updatePropLabels, updatePropEditor, sceneObjectsPrompt, propPositionWord, propLabelText, computePropBounds
 };
