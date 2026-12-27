@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#120a10">
+  <meta name="description" content="잔여세상 실사 영화용 1페이지 3D 콘티 스튜디오 — 이안·데이비드 마네킹 배치, 카메라·조명·세트 프리셋, 구도 PNG 저장, Google Flow용 영문 프롬프트 복사.">
+  <title>잔여세상 3D 콘티 스튜디오</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+
+  <header id="topbar">
+    <div class="brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <div class="brand-text">
+        <strong>잔여세상 3D 콘티</strong>
+        <small id="statusLine">1-07 골목 · 붉은 안개 · 미디엄</small>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="btnPng" class="btn primary" type="button" title="현재 3D 화면을 16:9 PNG로 저장">구도 PNG 저장</button>
+      <button id="btnPrompt" class="btn" type="button" title="Google Flow용 영문 프롬프트 복사">프롬프트 복사</button>
+    </div>
+  </header>
+
+  <main id="stageWrap" aria-label="3D 콘티 무대">
+    <canvas id="stage" width="1280" height="720"></canvas>
+    <div id="swapBadge" role="alert">⚠ 주의: 데이비드(왼쪽)·이안(오른쪽) 자리가 바뀌었습니다</div>
+    <div id="hintBadge" aria-hidden="true">드래그: 회전 · 휠/핀치: 줌 · 인형·도형 드래그: 이동</div>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </main>
+
+  <section id="dock" class="dock" aria-label="콘티 컨트롤">
+    <div class="quick-row" role="group" aria-label="원버튼 출력">
+      <button id="btnSaveStart" class="chip" type="button">● 시작 저장</button>
+      <button id="btnViewStart" class="chip" type="button" disabled>▶ 시작 보기</button>
+      <button id="btnSaveEnd" class="chip" type="button">● 끝 저장</button>
+      <button id="btnViewEnd" class="chip" type="button" disabled>▶ 끝 보기</button>
+      <button id="btnPng2" class="chip accent" type="button">구도 PNG</button>
+      <button id="btnPrompt2" class="chip accent" type="button">프롬프트 복사</button>
+    </div>
+
+    <div class="dock-head">
+      <div class="tabs" role="tablist" aria-label="콘트롤 탭">
+        <button class="tab is-active" role="tab" aria-selected="true" data-tab="char" type="button">캐릭터</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="camera" type="button">카메라</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="light" type="button">조명·세트</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="props" type="button">배경·소품</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="assets" type="button">샷·에셋</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="prompt" type="button">프롬프트</button>
+      </div>
+      <button id="btnFold" class="btn fold" type="button" aria-expanded="true">접기 ▾</button>
+    </div>
+
+    <div class="dock-body" id="dockBody">
+
+      <!-- 캐릭터 -->
+      <div class="panel is-active" data-panel="char" role="tabpanel">
+        <div class="row">
+          <div class="seg" role="group" aria-label="캐릭터 선택">
+            <button class="seg-btn is-active" data-char="ian" type="button">이안 IAN</button>
+            <button class="seg-btn" data-char="david" type="button">데이비드 DAVID</button>
+          </div>
+          <button id="btnCharReset" class="btn small" type="button">두 인형 1-07 기본 배치</button>
+        </div>
+
+        <div class="group">
+          <div class="group-title">자세 프리셋</div>
+          <div class="btn-grid cols-5" id="poseGroup" role="group" aria-label="자세 프리셋">
+            <button class="opt" data-pose="standing" type="button">서기</button>
+            <button class="opt" data-pose="walking" type="button">걷기</button>
+            <button class="opt" data-pose="blocking" type="button">막아서기</button>
+            <button class="opt" data-pose="lookback" type="button">뒤돌아보기</button>
+            <button class="opt" data-pose="sitting" type="button">앉기</button>
+          </div>
+        </div>
+
+        <div class="sliders">
+          <label class="slider">
+            <span>위치 X <em id="valX">0.90</em></span>
+            <input id="slX" type="range" min="-3.2" max="2.15" step="0.05" value="0.9">
+          </label>
+          <label class="slider">
+            <span>위치 Z <em id="valZ">0.00</em></span>
+            <input id="slZ" type="range" min="-7.5" max="4.6" step="0.05" value="0">
+          </label>
+          <label class="slider">
+            <span>몸 회전 Y <em id="valRY">-90°</em></span>
+            <input id="slRY" type="range" min="-180" max="180" step="1" value="-90">
+          </label>
+          <label class="slider">
+            <span>고개 좌우 <em id="valHY">0°</em></span>
+            <input id="slHY" type="range" min="-75" max="75" step="1" value="0">
+          </label>
+          <label class="slider">
+            <span>고개 상하 <em id="valHP">-4°</em></span>
+            <input id="slHP" type="range" min="-35" max="35" step="1" value="-4">
+          </label>
+        </div>
+      </div>
+
+      <!-- 카메라 -->
+      <div class="panel" data-panel="camera" role="tabpanel">
+        <div class="group">
+          <div class="group-title">카메라 프리셋 <small>클로즈업·바스트·로우앵글은 선택한 캐릭터 기준 · 오버더숄더는 선택 캐릭터 어깨너머로 상대를 봅니다</small></div>
+          <div class="btn-grid cols-3" id="camGroup" role="group" aria-label="카메라 프리셋">
+            <button class="opt" data-cam="closeup" type="button">클로즈업</button>
+            <button class="opt" data-cam="bust" type="button">바스트</button>
+            <button class="opt is-active" data-cam="medium" type="button">미디엄</button>
+            <button class="opt" data-cam="full" type="button">풀샷</button>
+            <button class="opt" data-cam="lowangle" type="button">로우앵글</button>
+            <button class="opt" data-cam="ots" type="button">오버더숄더</button>
+          </div>
+        </div>
+        <div class="row">
+          <button id="btnCamReset" class="btn small" type="button">시점 초기화 (미디엄·정면)</button>
+          <span class="hint">무대 빈 곳을 드래그하면 시점 회전, 휠/핀치로 줌. 인형을 직접 끌어 이동할 수도 있어요.</span>
+        </div>
+      </div>
+
+      <!-- 조명·세트 -->
+      <div class="panel" data-panel="light" role="tabpanel">
+        <div class="group">
+          <div class="group-title">조명 프리셋</div>
+          <div class="btn-grid cols-2" id="lightGroup" role="group" aria-label="조명 프리셋">
+            <button class="opt" data-light="redfog" type="button">① 붉은 안개 (1-07 기본)</button>
+            <button class="opt" data-light="neutral" type="button">② 중립 조명</button>
+            <button class="opt" data-light="busblue" type="button">③ 0716 버스 내부 파란 불빛</button>
+            <button class="opt" data-light="fluorescent" type="button">④ 이안 방 형광등</button>
+          </div>
+        </div>
+        <div class="group">
+          <div class="group-title">세트장 프리셋</div>
+          <div class="btn-grid cols-3" id="setGroup" role="group" aria-label="세트장 프리셋">
+            <button class="opt" data-set="alley" type="button">① 분홍 안개 거리 (1-07 기본)</button>
+            <button class="opt" data-set="bus" type="button">② 0716 버스 내부</button>
+            <button class="opt" data-set="room" type="button">③ 이안의 방 (새벽 방)</button>
+          </div>
+        </div>
+        <div class="group">
+          <div class="group-title">미확정 배경 <small>seq 1034 — 배경 교체 전까지 프리셋에 '미확정'으로 표시합니다. 확정처럼 넣지 않습니다</small></div>
+          <div id="pendingBgList" class="pending-list" role="note"></div>
+        </div>
+        <div class="sliders">
+          <label class="slider wide">
+            <span>안개 농도 <em id="valFog">0.045</em></span>
+            <input id="slFog" type="range" min="0" max="0.12" step="0.002" value="0.045">
+          </label>
+        </div>
+      </div>
+
+      <!-- 배경·소품 -->
+      <div class="panel" data-panel="props" role="tabpanel">
+        <div class="group">
+          <div class="group-title">배경 이미지 <small>로컬 파일 업로드 또는 URL — 뒤쪽 백플레이트 / 바닥에 깔아 투명도·크기를 맞춥니다 (이미지는 브라우저에만 저장)</small></div>
+          <div id="pendingBgNote" class="pending-list" role="note"></div>
+          <div class="row">
+            <label class="file-btn">이미지 업로드<input id="bgFile" type="file" accept="image/*" hidden></label>
+            <input id="bgUrl" class="txt" type="url" placeholder="https://... 이미지 주소" inputmode="url">
+            <button id="btnBgUrl" class="btn small" type="button">URL 적용</button>
+            <button id="btnBgRemove" class="btn small" type="button">배경 제거</button>
+            <span class="hint" id="bgState">배경: 없음</span>
+          </div>
+          <div class="sliders">
+            <label class="slider"><span>투명도 <em id="valBgOp">0.60</em></span><input id="slBgOp" type="range" min="0" max="1" step="0.02" value="0.6"></label>
+            <label class="slider"><span>크기(너비 m) <em id="valBgW">9.0</em></span><input id="slBgW" type="range" min="1" max="24" step="0.25" value="9"></label>
+            <label class="slider"><span>높이 Y <em id="valBgY">0.0</em></span><input id="slBgY" type="range" min="-3" max="6" step="0.1" value="0"></label>
+            <label class="slider"><span>깊이 Z <em id="valBgZ">-9.5</em></span><input id="slBgZ" type="range" min="-16" max="6" step="0.1" value="-9.5"></label>
+          </div>
+          <div class="row">
+            <div class="seg" role="group" aria-label="배경 배치 방식">
+              <button class="seg-btn is-active" data-bgmode="back" type="button">뒤쪽 백플레이트</button>
+              <button class="seg-btn" data-bgmode="floor" type="button">바닥에 깔기</button>
+            </div>
+            <span class="hint">업로드 이미지는 1280px 이하로 줄여 로컬에만 보관합니다. 외부로 보내지 않습니다.</span>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="group-title">추천 도형 · 소품 <small>클릭 1번으로 이 세트에 추가 → 무대에서 탭/드래그하거나 슬라이더로 이동·회전·크기</small></div>
+          <div class="btn-grid cols-4" id="propAddGroup" role="group" aria-label="추천 도형 추가"></div>
+        </div>
+
+        <div class="group">
+          <div class="group-title">선택한 도형 <small id="propSelName">없음 — 무대의 도형을 탭하거나 위 추천 도형 버튼으로 추가</small></div>
+          <div class="row">
+            <button id="btnPropDup" class="btn small" type="button" disabled>복제</button>
+            <button id="btnPropDel" class="btn small" type="button" disabled>삭제</button>
+            <button id="btnPropsClear" class="btn small" type="button">이 세트 도형 모두 지우기</button>
+          </div>
+          <div class="sliders">
+            <label class="slider"><span>위치 X <em id="valPX">0.00</em></span><input id="slPX" type="range" min="-9" max="9" step="0.05" value="0" disabled></label>
+            <label class="slider"><span>높이 Y <em id="valPY">0.00</em></span><input id="slPY" type="range" min="0" max="5" step="0.05" value="0" disabled></label>
+            <label class="slider"><span>위치 Z <em id="valPZ">0.00</em></span><input id="slPZ" type="range" min="-14" max="8" step="0.05" value="0" disabled></label>
+            <label class="slider"><span>회전 Y <em id="valPRY">0°</em></span><input id="slPRY" type="range" min="-180" max="180" step="1" value="0" disabled></label>
+            <label class="slider"><span>크기 <em id="valPS">1.00</em></span><input id="slPS" type="range" min="0.3" max="3" step="0.05" value="1" disabled></label>
+          </div>
+        </div>
+      </div>
+
+      <!-- 샷·에셋 -->
+      <div class="panel" data-panel="assets" role="tabpanel">
+        <div class="row">
+          <label class="note-input"><span>이름 (선택)</span><input id="assetName" type="text" maxlength="60" placeholder="예: 1-07 골목 세트 / c1-s2a 투샷"></label>
+          <button id="btnSaveSet" class="btn small" type="button">세트 저장 (배경+도형)</button>
+          <button id="btnSaveShot" class="btn small primary" type="button">컷 저장 (인물+카메라 포함)</button>
+          <button id="btnNewShot" class="btn small" type="button">새 컷 시작 (배경·도형 유지)</button>
+        </div>
+        <div class="row">
+          <button id="btnExportJson" class="btn small" type="button">JSON 내보내기 (세트+컷+고정 문구)</button>
+          <label class="file-btn">JSON 가져오기<input id="importJson" type="file" accept="application/json,.json" hidden></label>
+          <span class="hint">세트=배경 이미지+도형·소품+조명 · 컷=세트+인물 위치/방향/자세/시선+카메라. 컷을 <b>복제</b>하면 같은 배경·도형을 그대로 쓰고 인물 구도만 고쳐서 다시 저장할 수 있어요.</span>
+        </div>
+        <div class="group">
+          <div class="group-title">저장된 세트 (배경 + 고정 도형·소품 + 조명) <small>불러오면 인물·카메라는 그대로 두고 배경·도형만 바뀝니다</small></div>
+          <div id="setList" class="lib-list"></div>
+        </div>
+        <div class="group">
+          <div class="group-title">저장된 컷 (세트 + 인물 위치/자세/시선 + 카메라)</div>
+          <div id="shotList" class="lib-list"></div>
+        </div>
+      </div>
+
+      <!-- 프롬프트 -->
+      <div class="panel" data-panel="prompt" role="tabpanel">
+        <div class="row">
+          <button id="btnCopyPrompt" class="btn primary" type="button">프롬프트 복사</button>
+          <button id="btnCopyJson" class="btn small" type="button">시작/끝 JSON 복사</button>
+          <label class="note-input">
+            <span>대사·샷 메모 (선택)</span>
+            <input id="shotNote" type="text" maxlength="220" placeholder="예: [9-11s] Close-up. IAN says: &quot;You... again.&quot;">
+          </label>
+        </div>
+
+        <div class="group cut-preset">
+          <div class="group-title">1-07 v3 컷 프리셋 (9컷) <small>seq 1033 v3 · 누르면 추천 카메라·인물 각도·짧은 지시문·대사·참조가 아래 프롬프트에 반영 · 이안 발은 화면에 넣지 않음 · c3-1 로켓 쥐는 손 제외 · 데이비드 A안(가죽 뉴스보이 캡)</small></div>
+          <div class="btn-grid cols-5" id="cutGroup" role="group" aria-label="1-07 v3 컷 프리셋"></div>
+          <div class="row">
+            <span class="hint" id="cutInfo">컷 선택 없음 — 컷을 누르면 그 컷의 짧은 지시문·대사·참조가 프롬프트에 붙습니다.</span>
+            <button id="btnClearCut" class="btn small" type="button">컷 해제</button>
+          </div>
+        </div>
+
+        <div class="group shot-fields">
+          <div class="group-title">컷별 칸 <small>fixed 아님 — 동작 1개 · 감정+몸 반응 1개 · 이 컷에만 나오는 소품(예: 로켓 목걸이). 컷 소품은 fixed 블록에 넣지 않습니다 (seq 1024 b)</small></div>
+          <div class="fx-grid">
+            <label><span>single_action — 동작 1개</span><textarea id="sh_action" spellcheck="false" placeholder="예: 왼쪽의 데이비드가 한 팔을 뻗어 오른쪽 이안의 앞을 막는다."></textarea></label>
+            <label><span>emotion_body — 감정+몸 반응</span><textarea id="sh_emotion" spellcheck="false" placeholder="예: 절박한 눈, 가쁜 숨."></textarea></label>
+            <label><span>props — 이 컷 소품만</span><textarea id="sh_props" spellcheck="false" placeholder="예: 로켓 목걸이 (그 컷에만 — fixed에 넣지 않음)"></textarea></label>
+          </div>
+        </div>
+
+        <div class="fixed-slot">
+          <div class="row">
+            <span class="slot-title">고정 문구 슬롯 <small>fixed.ian · fixed.david · fixed.faces — canon/fixed-block.json 1곳 교체 · 편집 슬롯은 계속 비워 둠(확정 전 placeholder) · JSON 불러오기로도 받음</small></span>
+            <button id="btnClearFixed" class="btn small" type="button">고정 문구 비우기</button>
+          </div>
+          <div class="fx-grid">
+            <label><span>fixed.ian</span><textarea id="fx_ian" spellcheck="false" placeholder="이안 고정 문구 (확정 전 비어 있음)"></textarea></label>
+            <label><span>fixed.david</span><textarea id="fx_david" spellcheck="false" placeholder="데이비드 고정 문구 (확정 전 비어 있음 — A안: worn dark-brown leather newsboy cap)"></textarea></label>
+            <label><span>fixed.faces</span><textarea id="fx_faces" spellcheck="false" placeholder="얼굴·시선·금지어 등 공통 고정 문구 (확정 전 비어 있음)"></textarea></label>
+          </div>
+          <p class="fine" id="fixedStatus"></p>
+          <p class="fine" id="outfitNote"></p>
+        </div>
+
+        <div class="group ref-roles">
+          <div class="group-title">출력 참조 목록 · 역할 라벨 <small>seq 1035~1037 — 구도 PNG와 인물 참조는 분리 첨부 · B안 시트 데이비드·천 캡·통째 다인 시트 금지 · 고정 인물 문구는 한 문장 그대로 복사</small></div>
+          <div class="row">
+            <button id="btnCopyIdentity" class="btn small" type="button">고정 인물 문구 복사</button>
+            <button id="btnCopyRefs" class="btn small" type="button">참조 목록 복사</button>
+          </div>
+          <div id="refRoleList" class="ref-list"></div>
+          <div id="forbiddenList" class="forbidden-list"></div>
+        </div>
+
+        <textarea id="promptBox" readonly spellcheck="false" aria-label="Google Flow용 영문 프롬프트"></textarea>
+        <p class="fine" id="canonNote">공식 기준: seq 946 본편 에셋 12장 · seq 971·973 · seq 998 1-07 시험 기준 v1 · seq 1024 (a) 의상 문구는 기본값·장면 대본 우선 / (b) 컷 소품은 fixed가 아닌 컷별 칸(props)에만 · seq 1033 1-07 v3 9컷 · seq 1034 미확정 배경 표시 · seq 1035·1037 데이비드 A안(본편 얼굴 + 짙은 갈색 가죽 뉴스보이 캡, leather 유지) 확정 · seq 1036 출력물 구조(역할 라벨 참조·금지 목록·고정 인물 문구). 프롬프트 고정 문구는 하드코딩하지 않았습니다 — canon/fixed-block.json 의 fixed 또는 위 세 슬롯/JSON 불러오기로 넣으면 프롬프트 맨 위에 그대로 들어가고, 아래 컷 프리셋·컷별 칸·LOCATION·LIGHT·BLOCKING·POSES &amp; GAZE·CAMERA·REFERENCES·REFERENCE ROLES 는 3D 무대에서 자동 조합됩니다. 인물 얼굴·의상·이목구비 최종 일치 검수는 뮤지 담당.</p>
+      </div>
+
+    </div>
+  </section>
+
+</div>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,542 @@
+{
+  "version": "skeleton-0.4-v3",
+  "status": "MUSE_REVIEWED_2026-12-27 (seq 1024·1033~1037 반영)",
+  "note": "seq 995~1037 반영. 이 파일이 유일한 고정 문구 교체 지점입니다. fixed.ian / fixed.david / fixed.faces 칸은 계속 비워 둔 편집 슬롯입니다(기본 텍스트 없음). 같은 구조의 JSON을 앱 [샷·에셋 → JSON 가져오기]로 불러오거나 '프롬프트' 탭의 세 슬롯에 붙여넣으면 프롬프트 맨 위에 그대로 들어갑니다. seq 1024 (a) 의상 문구는 기본값·장면 대본 우선, (b) 컷 소품은 fixed가 아니라 shot_template(컷별 칸)에만. seq 1035·1037 데이비드 A안(본편 얼굴 + 짙은 갈색 가죽 뉴스보이 캡) 확정 — B안 시트 데이비드·천 캡·통째 다인 시트는 금지 목록에 넣고 기본 참조에서 뺐습니다. seq 1034 미확정 배경 3건은 pendingBackgrounds에 '미확정'으로 표시합니다. 인물 얼굴·의상·이목구비 최종 일치 검수는 뮤지 담당입니다.",
+  "fixed": {
+    "ian": "",
+    "david": "",
+    "faces": ""
+  },
+  "fixedDefaults": {
+    "note": "fixed 슬롯이 비어 있을 때도 앱이 안내·출력에 쓰는 기본값(고정 문구 슬롯 자체는 계속 비워 둔 편집 슬롯).",
+    "identitySentence": "Keep the exact same face, facial features, hair, and outfit as the reference images. Do not change the face.",
+    "outfitDefaultKo": "이안 파란 티·남색 긴 바지·맨발, 데이비드 숯색 긴 코트·검은 티·접은 짙은 청바지·갈색 가죽 부츠·짙은 갈색 가죽 뉴스보이 캡(worn dark-brown leather newsboy cap) 같은 의상·외형 문구는 기본값이며, 장면 대본·컷 지시에 다른 의상(예: 1-07 학교 복장 — 파란 티 위 짙은 회색 지퍼 후디+검은 백팩)이 지정되면 그 장면 지시가 우선한다.",
+    "outfitDefaultEn": "Outfit notes (Ian's blue tee, David's charcoal long coat and worn dark-brown leather newsboy cap, etc.) are defaults only. When the scene script or cut brief specifies another outfit, that scene's instruction takes precedence.",
+    "davidCapKo": "데이비드 모자는 짙은 갈색 가죽 뉴스보이 캡 — 'leather' 문구는 절대 빼지 않는다. B안 시트 데이비드·천 캡 금지(seq 1035·1037).",
+    "davidCapEn": "worn dark-brown leather newsboy cap",
+    "museReviewNote": "인물 얼굴·의상·이목구비 최종 일치 검수는 뮤지 담당입니다."
+  },
+  "shot_template": {
+    "note": "컷마다 다른 동작·감정·소품은 fixed 블록이 아니라 여기(컷별 칸)에만 적습니다 (seq 1024 b). 로켓 목걸이처럼 특정 컷에만 나오는 소품은 fixed에 넣지 않습니다.",
+    "single_action": "",
+    "emotion_body": "",
+    "props": "",
+    "examples": {
+      "props": "로켓 목걸이 — 그 컷에만 나오는 소품. fixed 블록에는 절대 넣지 않는다."
+    }
+  },
+  "draft": {
+    "note": "아래 look·light·location 문장은 앱 골격용 임시 초안(공식 고정 문구 아님)입니다. 확정 문구가 나오면 이 파일에서 한 번에 교체합니다.",
+    "look": {
+      "redfog": "Residual World look: deep wine-red and magenta fog, amber window glow, wet reflective stone, hazy volumetric light, verticals subtly tilted, slow floating camera, wide 28mm lens feel.",
+      "neutral": "Residual World look: natural overcast daylight, true-to-life colours, gentle 35mm film grain.",
+      "busblue": "Residual World look: night bus interior, cool blue light, cyan interior glow, dark windows with faint city reflections, subtle 35mm film grain.",
+      "fluorescent": "Residual World look: small quiet bedroom at night, cool white fluorescent ceiling light, plain realistic textures, subtle 35mm film grain."
+    },
+    "light": {
+      "redfog": "LIGHT: amber window light from the village on wet cobbles; deep wine-red and magenta fog wraps the street, warm rim light on hair and shoulders.",
+      "neutral": "LIGHT: soft neutral overcast daylight, even and flat, true-to-life colors, no coloured fog.",
+      "busblue": "LIGHT: dim cool blue light inside the bus at night, cyan-blue ceiling glow, dark windows.",
+      "fluorescent": "LIGHT: cool white fluorescent ceiling light in a small bedroom, slightly greenish white, soft shadows."
+    },
+    "location": {
+      "alley": "LOCATION: PINK-FOG STREET (1-07): pink fog, wet stone-paved ground, red brick buildings on the left, warm glowing streetlamps, a broken cliff edge falling into pink fog on the right.",
+      "bus": "LOCATION: 0716 BUS INTERIOR at night: city bus with the driver's seat and steering wheel on the front left, yellow grab poles, mint seats along the windows, front door on the right, dark blue night windows.",
+      "room": "LOCATION: IAN'S BEDROOM AT DAWN: dark early-morning bedroom, a single bed with a grey blanket on the left, a wooden desk with an orange digital clock, a mug and a stack of books, a window with dark night glass, wooden floor, cool fluorescent ceiling light."
+    }
+  },
+  "assets": {
+    "note": "seq 946 최우선 공식 기준 · GoogleFlow_진짜본편에셋_1226 본편 에셋 12장 중 이 장면에 쓰는 이름만. 없는 파일명을 새로 만들지 않습니다. 데이비드 얼굴·모자 기준은 seq 1035·1037 A안(본편 얼굴 + 짙은 갈색 가죽 뉴스보이 캡)이 우선이며, 인물 참조 링크는 referenceRoles 에 역할 라벨과 함께 넣었습니다.",
+    "ian": [
+      "01_ian_dream_closeup.png"
+    ],
+    "davidFaceCap": [
+      "03_david_profile.png",
+      "11_david_closeup_side.png"
+    ],
+    "davidCoatShape": [
+      "04_david_coat_front.png"
+    ],
+    "sets": {
+      "alley": [
+        "07_crimson_fog_town.png"
+      ],
+      "bus": [
+        "06_bus_0716_foreign_street.png"
+      ],
+      "room": []
+    },
+    "notes": {
+      "davidCoatShape": "04_david_coat_front looks older in the face; use it for coat shape only — the face comes from the David A-plan reference sheet (seq 1035) and 03/11.",
+      "room": "none of the 12 official main-film assets (01–12) shows Ian's room — no room photo reference",
+      "davidAltFace": "seq 1009 값(인물_데이비드_얼굴_붉은안개.jpg)은 옛 시트 기준 — seq 1035·1037 A안 확정으로 기본 참조에서 제외했습니다."
+    },
+    "davidAltFace": []
+  },
+  "referenceRoles": [
+    {
+      "id": "comp_png",
+      "who": "comp",
+      "role": "구도 = 3D PNG",
+      "roleEn": "composition = 3D PNG (this app, saved separately from the person references)",
+      "name": "이 앱 [구도 PNG 저장]으로 따로 저장하는 1280×720 구도 이미지 — 인물 참조와 분리해서 첨부",
+      "url": ""
+    },
+    {
+      "id": "david_a_front",
+      "who": "david",
+      "role": "으뜸 얼굴 = 데이비드 A안 시트 · 정면",
+      "roleEn": "primary face = David A-plan sheet, front",
+      "name": "데이비드 A안 정면 (승룡님 승인 완료, seq 1035)",
+      "url": "https://drive.google.com/file/d/15p9txuWtdjY5rbinzIII9hzfZeoOjZuw/view?usp=drivesdk"
+    },
+    {
+      "id": "david_a_side",
+      "who": "david",
+      "role": "같은 사람 = 데이비드 A안 시트 · 옆모습",
+      "roleEn": "same person = David A-plan sheet, side",
+      "name": "데이비드 A안 옆모습 (승룡님 승인 완료, seq 1035)",
+      "url": "https://drive.google.com/file/d/1AgroSFaEwPy29DqfX7ULZ3hwpGFpipwN/view?usp=drivesdk"
+    },
+    {
+      "id": "david_a_side2",
+      "who": "david",
+      "role": "같은 사람 = 데이비드 A안 시트 · 반대 옆모습",
+      "roleEn": "same person = David A-plan sheet, opposite side",
+      "name": "데이비드 A안 반대 옆모습 (승룡님 승인 완료, seq 1035)",
+      "url": "https://drive.google.com/file/d/1vAvyExnXHBiswTPDnY_LBjjwXEMEfcXv/view?usp=drivesdk"
+    },
+    {
+      "id": "david_film_208",
+      "who": "david",
+      "role": "같은 얼굴 = 본편 2분08초",
+      "roleEn": "same face = main film 2:08 still",
+      "name": "데이비드_본편_2분08초 (으뜸 기준)",
+      "url": "https://drive.google.com/file/d/1JsdO9J_j0T7kuBF4BMU95iTXVQ9EWjMj/view"
+    },
+    {
+      "id": "david_film_redfog",
+      "who": "david",
+      "role": "같은 빛 = 본편 붉은안개",
+      "roleEn": "same light = main film crimson-fog still",
+      "name": "데이비드_본편_붉은안개 (같은 거리, 같은 빛)",
+      "url": "https://drive.google.com/file/d/19Pshb_oz4bzVI0gID_IxpdrK7tWomfZK/view"
+    },
+    {
+      "id": "two_people_film",
+      "who": "both",
+      "role": "키 차이 = 두사람 본편",
+      "roleEn": "height difference = the two of them, main film still",
+      "name": "두사람_본편 (왼쪽 데이비드, 오른쪽 이안)",
+      "url": "https://drive.google.com/file/d/1oTUX011awN-0joCYjyWocbyx_eOfvcJx/view"
+    },
+    {
+      "id": "ian_side_left",
+      "who": "ian",
+      "role": "이안 = 승인 크롭 · 왼쪽보는 옆얼굴",
+      "roleEn": "Ian = approved single crop, profile facing left",
+      "name": "이안_왼쪽보는_옆얼굴 (승인 시트에서 한 사람만 크롭)",
+      "url": "https://drive.google.com/file/d/1DpAjyUGVvq7Bqx4erIp3tQ1t1WNdeCCb/view"
+    },
+    {
+      "id": "ian_front",
+      "who": "ian",
+      "role": "이안 = 승인 크롭 · 정면",
+      "roleEn": "Ian = approved single crop, front",
+      "name": "이안_정면 (승인 시트에서 한 사람만 크롭)",
+      "url": "https://drive.google.com/file/d/1nc96UnBARQU1vSPphePrmelAugGo18AF/view"
+    },
+    {
+      "id": "rene_front_crop",
+      "who": "rene",
+      "role": "르네 = 단독 정면 크롭",
+      "roleEn": "Renee = solo front crop (never the whole sheet)",
+      "name": "르네_정면 (한 사람만 크롭)",
+      "url": "https://drive.google.com/file/d/1MLJj0hIaBWaW_hQf_q1GPiGq3WQhhgyj/view"
+    }
+  ],
+  "excludedRefs": [
+    {
+      "id": "david_b_sheet_side",
+      "name": "데이비드_오른쪽보는_옆얼굴 (B안 시트 데이비드)",
+      "url": "https://drive.google.com/file/d/1gKsWOY-T0agOjpYg88xy2PB3ZA3KezjS/view",
+      "reason": "B안 시트 데이비드 — seq 1035·1037 금지. 기본 참조에서 제외."
+    },
+    {
+      "id": "sheet_front_whole",
+      "name": "인물 정면 시트 통째 (다인 시트)",
+      "url": "https://drive.google.com/file/d/1wkU_GZzFFUR1lMIwst6u2GC6EJZ_mOlR/view",
+      "reason": "통째 다인 시트 — 천 모자 데이비드가 섞임. 한 사람만 크롭해서만 사용."
+    },
+    {
+      "id": "sheet_side_whole",
+      "name": "옆모습 시트 통째 (다인 시트)",
+      "url": "https://drive.google.com/file/d/1_-eWqi0iSmcQUY_IDqXdDB6UZxGHLY1A/view",
+      "reason": "통째 다인 시트 — 한 사람만 크롭해서만 사용."
+    }
+  ],
+  "forbidden": [
+    { "ko": "B안 시트 데이비드", "en": "David from the old sheet B" },
+    { "ko": "천 캡", "en": "cloth cap" },
+    { "ko": "다인 시트 통째 투입", "en": "whole multi-person sheet" },
+    { "ko": "새 얼굴", "en": "new / invented face" },
+    { "ko": "의상 무단 변경", "en": "unapproved outfit change" },
+    { "ko": "데이비드 코트 벗기기", "en": "David without his long coat" },
+    { "ko": "르네 별 머리핀 위치 변경/반대 옆모습 노출", "en": "Renee's star pin moved / opposite profile shown" },
+    { "ko": "수능 포스터 등 대본 외 소품", "en": "props not in the script (e.g. CSAT poster)" }
+  ],
+  "pendingBackgrounds": [
+    {
+      "id": "1-15",
+      "name": "1-15 그네와 초승달",
+      "status": "미확정",
+      "reason": "실사 배경 필요 (색연필 그림·테두리·영문 글자)"
+    },
+    {
+      "id": "hourglass",
+      "name": "모래시계",
+      "status": "미확정",
+      "reason": "파일 누락 (어두운 자줏빛 바탕만 있음)"
+    },
+    {
+      "id": "1-08-c3-3",
+      "name": "1-08 경계선 전등 여섯",
+      "status": "미확정",
+      "reason": "승룡님 답 대기"
+    }
+  ],
+  "presets": {
+    "note": "seq 1010·1012~1016 공식 배경 프리셋 설명. ③ 이안의 방은 seq 1016에서 확정(어두운 새벽 방·회색 이불·나무 책상 위 주황 디지털시계·머그컵·쌓인 책). seq 1034: 1-15 그네와 초승달(실사 배경 필요)·모래시계(파일 누락)·1-08 경계선 전등 여섯(승룡님 답 대기)은 배경 교체 전까지 '미확정' — 확정처럼 프리셋에 넣지 않습니다.",
+    "alley": "① 분홍 안개 거리 — 분홍 안개, 돌바닥, 붉은 건물, 따뜻한 가로등",
+    "bus": "② 0716 버스 내부 — 운전대 왼쪽, 노란 손잡이·민트 좌석, 창가 좌석",
+    "room": "③ 이안의 방 — 어두운 새벽 방, 침대·회색 이불, 나무 책상 위 주황 디지털시계·머그컵·쌓인 책 (seq 1016 확정)"
+  },
+  "characterNotes": {
+    "note": "공식 외형 참고(고정 문구 슬롯 아님 — 고정 문구는 fixed.ian/david/faces 가 비어 있을 때만 표시). MVP 마네킹은 이안·데이비드 2인만. 의상 문구는 기본값이며 장면 대본이 우선합니다(seq 1024 a). 로켓 목걸이 같은 컷 전용 소품은 여기·fixed가 아니라 컷별 칸(props)에만 적습니다(seq 1024 b).",
+    "ian": "검은 헝클어진 머리 · 파란 티 · 남색 긴 바지 · 맨발 (기본값)",
+    "david": "짙은 갈색 가죽 뉴스보이 캡(worn dark-brown leather newsboy cap) · 짧은 수염 · 숯색 긴 코트 · 검은 티 · 접은 짙은 청바지 · 갈색 가죽 부츠 (A안, seq 1035 승인)",
+    "rene": "금발 단발 · 오른쪽 별 머리핀 · 왼쪽 눈 아래 점 · 연보라 긴팔 · 노란 치마 (MVP 범위 밖, 르네 단독 정면 크롭만 사용)"
+  },
+  "cuts107": {
+    "note": "1-07 v3(seq 1033) 컷별 짧은 지시문 9컷 — 1~2줄, 동작 1개 + 감정·몸 반응 1개. 동작·대사·초는 seq 1025 지시문 그대로이고, v3에서 데이비드 그림만 A안(본편 얼굴 + 짙은 갈색 가죽 뉴스보이 캡)과 본편 스틸 3장·르네 단독 크롭으로 바꿨습니다. '천 캡'·B안 시트 데이비드·통째 다인 시트는 쓰지 않습니다.",
+    "source": "seq 1033 (1-07 v3) + seq 1025 지시문 + seq 1035·1037 데이비드 A안 확정",
+    "rules": [
+      "이안의 발은 화면에 넣지 않는다 (편집본 맨발 vs 정수리 시트 신발).",
+      "c3-1 은 로켓을 쥐는 손을 뺀다 (고개를 떨구는 동작과 겹치면 두 동작이 된다).",
+      "자리: 데이비드는 화면 왼쪽에서 오른쪽을 보고, 이안은 오른쪽에서 왼쪽을 본다. 끝까지 바꾸지 않는다.",
+      "혼자 나오는 컷은 승인 시트에서 한 사람만 잘라 둔 그림을 쓴다 — 다인 시트 통째 투입 금지.",
+      "데이비드는 A안(짙은 갈색 가죽 뉴스보이 캡). B안 시트 데이비드·천 캡 금지."
+    ],
+    "backgrounds": {
+      "alley": {
+        "name": "분홍 안개 거리",
+        "url": "https://drive.google.com/file/d/1JKQSaTFTsuZHMoPwpDxv6HyD9gWrYVwB/view"
+      },
+      "swing": {
+        "name": "1-07 호수 언덕 그네",
+        "url": "https://drive.google.com/file/d/1ZgNsqi6ybdmsunIeZhXYaOGRpTsgoPSS/view"
+      }
+    },
+    "cuts": [
+      {
+        "id": "c1-1",
+        "group": "c1",
+        "groupTitle": "c1 길을 막아서다",
+        "cutSeconds": 11,
+        "seconds": "0~5초",
+        "duration": 5,
+        "background": "분홍 안개 거리",
+        "bgSet": "alley",
+        "bgUrl": "https://drive.google.com/file/d/1JKQSaTFTsuZHMoPwpDxv6HyD9gWrYVwB/view",
+        "sfx": "1-07-c1_효과음트랙_11초.wav",
+        "who": ["ian"],
+        "camera": "medium",
+        "cameraText": "등 뒤에서 무릎 위까지 · 카메라가 같은 거리로 따라감 (3D: 단독 미디엄, 이안 뒤)",
+        "angle": {
+          "ian": { "x": 0.2, "z": 0.5, "ry": 180, "headYaw": 0, "headPitch": -4, "pose": "walking" }
+        },
+        "framing": "이안 혼자, 등 뒤에서 무릎 위까지.",
+        "action": "분홍 안개 거리를 천천히 걸어 들어간다.",
+        "emotion_body": "망설임 없이 — 표정은 굳게, 걸음은 천천히.",
+        "camera_cue": "카메라는 같은 거리로 뒤따른다.",
+        "en": "IAN alone, from behind, knee-up. He walks slowly into the pink-fog street without hesitation. The camera follows at the same distance.",
+        "props": "",
+        "dialogue": null,
+        "refs": ["ian_side_left"],
+        "rules": ["이안의 발은 화면에 넣지 않는다 — 무릎 위까지 프레이밍."],
+        "note": null
+      },
+      {
+        "id": "c1-2",
+        "group": "c1",
+        "groupTitle": "c1 길을 막아서다",
+        "cutSeconds": 11,
+        "seconds": "5~8초",
+        "duration": 3,
+        "background": "분홍 안개 거리",
+        "bgSet": "alley",
+        "bgUrl": "https://drive.google.com/file/d/1JKQSaTFTsuZHMoPwpDxv6HyD9gWrYVwB/view",
+        "sfx": "1-07-c1_효과음트랙_11초.wav",
+        "who": ["david", "ian"],
+        "camera": "medium",
+        "cameraText": "옆에서 본 두 사람, 허리 위 · 카메라 고정 (3D: 미디엄 투샷)",
+        "angle": {
+          "ian": { "x": 0.8, "z": 0, "ry": -90, "headYaw": 0, "headPitch": -4, "pose": "standing" },
+          "david": { "x": -0.8, "z": 0, "ry": 90, "headYaw": 0, "headPitch": -4, "pose": "blocking" }
+        },
+        "framing": "옆에서 본 두 사람, 허리 위.",
+        "action": "왼쪽의 데이비드가 한 팔을 뻗어 오른쪽 이안의 앞을 막는다.",
+        "emotion_body": "절박한 눈, 가쁜 숨.",
+        "camera_cue": "카메라 고정.",
+        "en": "Two people in profile, waist-up. On the left, DAVID stretches one arm out to block IAN on the right. Desperate eyes, ragged breath. Locked camera.",
+        "props": "",
+        "dialogue": {
+          "who": "david",
+          "note": "데이비드만 입을 움직임",
+          "line": "Ian. You have to stop coming here.",
+          "wav": "1-07-c1-s2-1_DAV.wav",
+          "seconds": 2.2
+        },
+        "refs": ["david_a_front", "david_a_side", "david_a_side2", "david_film_208", "david_film_redfog", "two_people_film", "ian_side_left"],
+        "rules": [],
+        "note": null
+      },
+      {
+        "id": "c1-3",
+        "group": "c1",
+        "groupTitle": "c1 길을 막아서다",
+        "cutSeconds": 11,
+        "seconds": "8~11초",
+        "duration": 3,
+        "background": "분홍 안개 거리",
+        "bgSet": "alley",
+        "bgUrl": "https://drive.google.com/file/d/1JKQSaTFTsuZHMoPwpDxv6HyD9gWrYVwB/view",
+        "sfx": "1-07-c1_효과음트랙_11초.wav",
+        "who": ["ian"],
+        "camera": "closeup",
+        "cameraText": "얼굴 가까이 · 왼쪽을 봄 · 카메라 고정 (3D: 클로즈업)",
+        "angle": {
+          "ian": { "x": 0.5, "z": 0.2, "ry": -90, "headYaw": 0, "headPitch": -2, "pose": "standing" }
+        },
+        "framing": "이안 혼자, 얼굴 가까이, 왼쪽을 본다.",
+        "action": "이안이 왼쪽을 본다.",
+        "emotion_body": "놀람, 눈썹이 살짝 모인다.",
+        "camera_cue": "카메라 고정.",
+        "en": "IAN alone, face close-up, looking left. Surprise — his brows draw slightly together. Locked camera.",
+        "props": "",
+        "dialogue": {
+          "who": "ian",
+          "note": null,
+          "line": "You... again.",
+          "wav": "1-07-c1-s2-2_IAN.wav",
+          "seconds": 2.2
+        },
+        "refs": ["ian_side_left"],
+        "rules": ["이안의 발은 화면에 넣지 않는다."],
+        "note": null
+      },
+      {
+        "id": "c2-1",
+        "group": "c2",
+        "groupTitle": "c2 나 지금 무서워",
+        "cutSeconds": 11,
+        "seconds": "0~4초",
+        "duration": 4,
+        "background": "분홍 안개 거리 (뒤는 흐리게)",
+        "bgSet": "alley",
+        "bgUrl": "https://drive.google.com/file/d/1JKQSaTFTsuZHMoPwpDxv6HyD9gWrYVwB/view",
+        "sfx": "1-07-c2_효과음트랙_11초.wav",
+        "who": ["david"],
+        "camera": "closeup",
+        "cameraText": "얼굴 가까이 · 오른쪽을 봄 · 카메라 고정 (3D: 클로즈업)",
+        "angle": {
+          "david": { "x": -0.5, "z": 0.2, "ry": 90, "headYaw": 0, "headPitch": -4, "pose": "standing" }
+        },
+        "framing": "데이비드 혼자, 얼굴 가까이, 오른쪽을 본다.",
+        "action": "데이비드가 오른쪽을 보며 아이의 얼굴을 살핀다.",
+        "emotion_body": "걱정, 눈으로 아이의 얼굴을 살핀다.",
+        "camera_cue": "카메라 고정.",
+        "en": "DAVID alone, face close-up, looking right. Worried — his eyes search the boy's face. Locked camera.",
+        "props": "",
+        "dialogue": {
+          "who": "david",
+          "note": null,
+          "line": "You feel it too, don't you? Something is changing.",
+          "wav": "1-07-c2-s1_DAV.wav",
+          "seconds": 3.5
+        },
+        "refs": ["david_a_front", "david_a_side", "david_film_208", "david_film_redfog"],
+        "rules": [],
+        "note": null
+      },
+      {
+        "id": "c2-2",
+        "group": "c2",
+        "groupTitle": "c2 나 지금 무서워",
+        "cutSeconds": 11,
+        "seconds": "4~11초",
+        "duration": 7,
+        "background": "분홍 안개 거리 (뒤는 흐리게)",
+        "bgSet": "alley",
+        "bgUrl": "https://drive.google.com/file/d/1JKQSaTFTsuZHMoPwpDxv6HyD9gWrYVwB/view",
+        "sfx": "1-07-c2_효과음트랙_11초.wav",
+        "who": ["ian"],
+        "camera": "closeup",
+        "cameraText": "얼굴 가까이 · 옆과 정면 사이로 왼쪽 · 카메라가 아주 천천히 다가감 (3D: 클로즈업)",
+        "angle": {
+          "ian": { "x": 0.5, "z": 0.2, "ry": -55, "headYaw": -6, "headPitch": -3, "pose": "standing" }
+        },
+        "framing": "이안 혼자, 얼굴 가까이, 옆과 정면 사이로 왼쪽을 본다.",
+        "action": "이안이 옆과 정면 사이로 왼쪽을 본다.",
+        "emotion_body": "두려움, 눈 밑이 떨린다.",
+        "camera_cue": "카메라가 아주 천천히 다가간다.",
+        "en": "IAN alone, face close-up, three-quarter to the left. Fear — the skin under his eyes trembles. The camera pushes in very slowly.",
+        "props": "",
+        "dialogue": {
+          "who": "ian",
+          "note": null,
+          "line": "Yeah... I'm scared. I can't tell if I'm awake or asleep.",
+          "wav": "1-07-c2-s2_IAN.wav",
+          "seconds": 3.9
+        },
+        "refs": ["ian_side_left", "ian_front"],
+        "rules": ["이안의 발은 화면에 넣지 않는다."],
+        "note": null
+      },
+      {
+        "id": "c3-1",
+        "group": "c3",
+        "groupTitle": "c3 예전에도 너 같은 아이가",
+        "cutSeconds": 12,
+        "seconds": "0~8초",
+        "duration": 8,
+        "background": "분홍 안개 거리 (뒤는 흐리게)",
+        "bgSet": "alley",
+        "bgUrl": "https://drive.google.com/file/d/1JKQSaTFTsuZHMoPwpDxv6HyD9gWrYVwB/view",
+        "sfx": "1-07-c3_효과음트랙_12초.wav",
+        "who": ["david"],
+        "camera": "bust",
+        "cameraText": "가슴 위 · 살짝 아래에서 · 카메라가 아주 천천히 다가감 (3D: 바스트)",
+        "angle": {
+          "david": { "x": -0.5, "z": 0.2, "ry": 90, "headYaw": 0, "headPitch": -26, "pose": "standing" }
+        },
+        "framing": "데이비드 혼자, 가슴 위, 살짝 아래에서.",
+        "action": "고개를 천천히 떨군다.",
+        "emotion_body": "죄책감, 모자챙 그늘이 눈을 가린다.",
+        "camera_cue": "카메라가 아주 천천히 다가간다.",
+        "en": "DAVID alone, chest-up, slightly from below. He slowly lowers his head. Guilt — the cap's brim shadow covers his eyes. The camera pushes in very slowly.",
+        "props": "",
+        "dialogue": {
+          "who": "david",
+          "note": null,
+          "line": "There was a child like you once. Her world fell apart. And then... she was gone.",
+          "wav": "1-07-c3-s1_DAV.wav",
+          "seconds": 6.2
+        },
+        "refs": ["david_a_front", "david_a_side", "david_film_208", "david_film_redfog"],
+        "rules": ["로켓을 쥐는 손은 뺐다 — 고개를 떨구는 동작과 겹치면 두 동작이 된다. (로켓 목걸이는 이 컷에서도 fixed에 넣지 않는다.)"],
+        "note": null
+      },
+      {
+        "id": "c3-2",
+        "group": "c3",
+        "groupTitle": "c3 예전에도 너 같은 아이가",
+        "cutSeconds": 12,
+        "seconds": "8~12초",
+        "duration": 4,
+        "background": "분홍 안개 거리 (뒤는 흐리게)",
+        "bgSet": "alley",
+        "bgUrl": "https://drive.google.com/file/d/1JKQSaTFTsuZHMoPwpDxv6HyD9gWrYVwB/view",
+        "sfx": "1-07-c3_효과음트랙_12초.wav",
+        "who": ["ian"],
+        "camera": "closeup",
+        "cameraText": "얼굴 가까이 · 왼쪽을 본 채 움직이지 않음 · 카메라 고정 (3D: 클로즈업)",
+        "angle": {
+          "ian": { "x": 0.5, "z": 0.2, "ry": -90, "headYaw": 0, "headPitch": -2, "pose": "standing" }
+        },
+        "framing": "이안 혼자, 얼굴 가까이, 왼쪽을 본 채 움직이지 않는다.",
+        "action": "이안이 왼쪽을 본 채 숨을 멈추고 가만히 있다.",
+        "emotion_body": "두려움, 숨을 멈춘다.",
+        "camera_cue": "카메라 고정. 뒤의 거리만 물에 비친 듯 한 번 천천히 일렁인다. 얼굴은 일렁이지 않는다.",
+        "en": "IAN alone, face close-up, still and looking left. Fear — he stops breathing. Only the street behind him ripples slowly once, as if reflected on water; his face does not ripple. Locked camera.",
+        "props": "",
+        "dialogue": {
+          "who": "ian",
+          "note": null,
+          "line": "What do you mean... gone?",
+          "wav": "1-07-c3-s2_IAN.wav",
+          "seconds": 1.5
+        },
+        "refs": ["ian_side_left"],
+        "rules": ["이안의 발은 화면에 넣지 않는다."],
+        "avoid": "배경이 안 일렁이거나 얼굴까지 흔들리면 일렁임을 빼고 다시 뽑는다. (편집에서 넣을 수 있다.)",
+        "note": null
+      },
+      {
+        "id": "c4-1",
+        "group": "c4",
+        "groupTitle": "c4 먼발치의 소녀",
+        "cutSeconds": 14,
+        "seconds": "0~6초",
+        "duration": 6,
+        "background": "1-07 호수 언덕 그네",
+        "bgSet": null,
+        "bgUrl": "https://drive.google.com/file/d/1ZgNsqi6ybdmsunIeZhXYaOGRpTsgoPSS/view",
+        "bgDescEn": "lakeside hill swing (1-07): far beyond the stone wall, a wooden chair on the right, an empty swing on the left, a clear lake beyond the wall; the pink fog stops in front of the wall; slightly muted saturation.",
+        "sfx": "1-07-c4_효과음트랙_14초.wav",
+        "who": ["rene"],
+        "camera": "full",
+        "cameraText": "돌담 너머 멀리 · 고정 · 르네는 작게, 얼굴은 안 보임 (3D: 넓은 고정 구도, 르네 마네킹 없음)",
+        "angle": {},
+        "framing": "돌담 너머 멀리, 오른쪽 나무 의자에 르네가 호수 쪽을 보고 앉아 있다. 작게, 얼굴은 보이지 않는다.",
+        "action": "르네가 나무 의자에 앉아 호수 쪽을 본다. 왼쪽 빈 그네만 아주 조금 흔들린다.",
+        "emotion_body": "분홍 안개가 돌담 앞에서 멈춰 있고 담 너머는 맑다. 채도는 조금 낮게.",
+        "camera_cue": "카메라 고정.",
+        "en": "Far beyond the stone wall, RENEE sits small on a wooden chair on the right, looking toward the lake; her face is not visible. Only the empty swing on the left moves a little. Pink fog stops in front of the wall; beyond it the air is clear. Slightly muted saturation. Locked camera.",
+        "props": "빈 그네(왼쪽), 나무 의자(오른쪽) — 배경 소품",
+        "dialogue": null,
+        "refs": ["rene_front_crop"],
+        "rules": ["르네 단독 정면 크롭만 — 시트 통째 투입 금지.", "르네 별 머리핀 위치 변경·반대 옆모습 노출 금지."],
+        "note": "앱에 르네 마네킹은 없음(MVP 범위 밖) — 3D 무대에서는 두 인형을 숨기고 구도만 참고.",
+        "bgSetNote": "1-07 호수 언덕 그네 배경(승인 링크)은 3D 세트 3종에 없음 — 배경 이미지로 첨부."
+      },
+      {
+        "id": "c4-2",
+        "group": "c4",
+        "groupTitle": "c4 먼발치의 소녀",
+        "cutSeconds": 14,
+        "seconds": "6~14초",
+        "duration": 8,
+        "background": "1-07 호수 언덕 그네",
+        "bgSet": null,
+        "bgUrl": "https://drive.google.com/file/d/1ZgNsqi6ybdmsunIeZhXYaOGRpTsgoPSS/view",
+        "bgDescEn": "lakeside hill swing (1-07): the two stand before the stone wall, seen from behind; far between them Renee sits small on the wooden chair; the clear lake and an empty swing beyond the wall; pink fog stops in front of the wall.",
+        "sfx": "1-07-c4_효과음트랙_14초.wav",
+        "who": ["david", "ian"],
+        "camera": "medium",
+        "cameraText": "등 뒤에서 본 두 사람, 허리 위 · 고정 (3D: 미디엄 투샷, 두 사람 모두 뒤돌기)",
+        "angle": {
+          "ian": { "x": 0.55, "z": 0.4, "ry": 180, "headYaw": 0, "headPitch": -2, "pose": "standing" },
+          "david": { "x": -0.55, "z": 0.4, "ry": 180, "headYaw": 0, "headPitch": -14, "pose": "standing" }
+        },
+        "framing": "등 뒤에서 본 두 사람, 허리 위.",
+        "action": "왼쪽 데이비드, 오른쪽 이안이 돌담 앞에 서 있고, 그 사이 멀리 의자에 앉은 르네가 작게 보인다. 데이비드가 고개를 아주 조금 떨군다.",
+        "emotion_body": "그리움을 누르는 긴 숨.",
+        "camera_cue": "카메라 고정.",
+        "en": "Two people seen from behind, waist-up. DAVID on the left, IAN on the right, standing before the stone wall; far between them RENEE sits small on the chair. DAVID lowers his head just slightly. A long breath holding back longing. Locked camera.",
+        "props": "",
+        "dialogue": {
+          "who": "david",
+          "note": "등을 보여 입은 안 보임",
+          "line": "I can't go to her. If I do, everything could collapse. Stay away from there, Ian.",
+          "wav": "1-07-c4-s2_DAV.wav",
+          "seconds": 4.6
+        },
+        "refs": ["david_a_front", "david_a_side", "david_film_208", "two_people_film", "ian_side_left", "rene_front_crop"],
+        "rules": ["르네는 단독 정면 크롭만 — 시트 통째 투입 금지(천 모자 데이비드가 섞임)."],
+        "note": "르네는 3D 무대에 없음 — 프롬프트의 르네 참조·배경 설명으로 처리.",
+        "bgSetNote": "1-07 호수 언덕 그네 배경(승인 링크)은 3D 세트 3종에 없음 — 배경 이미지로 첨부."
+      }
+    ]
+  }
+}
