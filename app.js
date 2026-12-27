@@ -224,6 +224,18 @@ const curProps = () => state.propsBySet[state.set];
 const slots = { start: null, end: null };
 const SLOT_KEY = 'zanyeo-storyboard-slots-v1';
 
+// 2단계: 키프레임 타임라인 — 최대 12개, t 오름차순 유지, snap = kfSnapshot() (인물 위치·몸 회전·고개·카메라·세트/조명/컷)
+const KF_KEY = 'zanyeo-storyboard-keyframes-v1';
+const KF_MAX = 12;
+const KF_STEP = 2;      // 새 키프레임 기본 시간 간격(초)
+const KF_MAX_T = 120;
+const keyframes = [];
+let kfSel = null;
+let kfSeq = 0;
+const playback = { playing: false, recording: false, t: 0, duration: 0, endAt: 0, rec: null, chunks: [], stream: null, prevDpr: 1, safety: null, lastName: '' };
+const KO_NAME = { ian: '이안', david: '데이비드' };
+const POSE_KO = { standing: '서기', walking: '걷기', blocking: '막아서기', lookback: '뒤돌아보기', sitting: '앉기' };
+
 /* ─────────────────────────────────────────────────────────────
    3. 유틸
    ───────────────────────────────────────────────────────────── */
@@ -1336,6 +1348,7 @@ function exportJson() {
     fixedDefaults: { identitySentence: identitySentence(), outfitDefault: outfitDefaultText() },
     shot_template: { ...shotFields },
     references: { roles: CANON.referenceRoles || [], forbidden: CANON.forbidden || [], excluded: CANON.excludedRefs || [] },
+    keyframes: keyframes.map((k) => ({ id: k.id, t: k.t, seq: k.seq, snap: k.snap })),
     current: snapshot(),
     stage: { backdrops: state.backdrops, propsBySet: state.propsBySet }
   };
@@ -1366,8 +1379,26 @@ function importJsonText(text) {
   if (data.stage && data.stage.propsBySet && typeof data.stage.propsBySet === 'object') {
     ['alley', 'bus', 'room'].forEach((k) => { if (Array.isArray(data.stage.propsBySet[k])) state.propsBySet[k] = data.stage.propsBySet[k].map((p) => ({ ...p })); });
   }
+  // 2단계: 키프레임 타임라인도 JSON 내보내기/가져오기에 포함된다
+  let nKf = 0;
+  if (Array.isArray(data.keyframes) && data.keyframes.length) {
+    const imported = [];
+    data.keyframes.forEach((k) => {
+      if (!k || typeof k.t !== 'number' || !k.snap || !k.snap.cam || !k.snap.chars) return;
+      imported.push({ id: String(k.id || ('kf_' + (++kfSeq).toString(36))), t: clamp(+k.t, 0, KF_MAX_T), seq: Number(k.seq) || (++kfSeq), snap: k.snap });
+    });
+    if (imported.length) {
+      stopPlayback();
+      keyframes.length = 0; kfSel = null;
+      imported.slice(0, KF_MAX).forEach((k) => keyframes.push(k));
+      sortKeyframes();
+      kfSeq = Math.max(kfSeq, ...keyframes.map((k) => Number(k.seq) || 0));
+      persistKeyframes(); renderKeyframes(); updatePlayUI();
+      nKf = keyframes.length;
+    }
+  }
   persistLibrary(); renderLibraryLists(); rebuildProps(); updateBackdropMesh(); syncUI(); refreshPrompt();
-  toast(`가져오기 완료 — 세트 ${nSets} · 컷 ${nShots} · 고정 문구 ${nFixed}칸`, 2600);
+  toast(`가져오기 완료 — 세트 ${nSets} · 컷 ${nShots} · 고정 문구 ${nFixed}칸${nKf ? ' · 키프레임 ' + nKf + '개' : ''}`, 2600);
   return true;
 }
 
@@ -1789,10 +1820,18 @@ function cutPromptBlock(c) {
 function referenceRolesPrompt() {
   const roles = CANON.referenceRoles || [];
   const lines = ['REFERENCE ROLES (role-labelled — attach person references separately from the composition PNG):'];
+  const never = [];
   roles.forEach((r) => {
+    // seq 1043·1044 v4: 반대 옆모습처럼 1-07·1-08 사용 금지(neverUse) 항목은 참조 목록에서 뺀다.
+    if (r.neverUse) { never.push(r); return; }
     if (r.who === 'comp' || !r.url) lines.push(`- ${r.role}: ${r.name || 'this app [구도 PNG 저장] — 1280×720 PNG, separate from the person references'}`);
     else lines.push(`- ${r.role}: ${r.name} — ${r.url}`);
   });
+  const v4 = CANON.v4DavidRef || null;
+  if (never.length) {
+    lines.push('NEVER USE in 1-07·1-08 (seq 1043·1044 v4): ' + never.map((r) => r.role).join(' / ') + (v4 && v4.neverUseNote ? ' — ' + v4.neverUseNote : ''));
+  }
+  if (v4 && v4.promptLine) lines.push(v4.promptLine);
   const forb = (CANON.forbidden || []).map((f) => f.ko).filter(Boolean);
   if (forb.length) lines.push('FORBIDDEN (금지): ' + forb.join(' / '));
   lines.push('IDENTITY LOCK (그대로 복사): ' + identitySentence());
@@ -1840,6 +1879,8 @@ function buildPrompt() {
   dyn.push(blockingPrompt(basis));
   dyn.push(posesPrompt(basis));
   dyn.push(cameraPrompt());
+  const motion = motionPrompt();
+  if (motion) dyn.push(motion);
   dyn.push(refsText());
   dyn.push(referenceRolesPrompt());
   const note = ($('#shotNote')?.value || '').trim();
@@ -1920,6 +1961,7 @@ function refreshPrompt() {
   const text = buildPrompt();
   if (els.promptBox.value !== text) els.promptBox.value = text;
   updateFixedStatus();
+  updateMotionUI();
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -2020,12 +2062,12 @@ function renderRefRoles() {
   const list = $('#refRoleList'); if (!list) return;
   list.innerHTML = '';
   (CANON.referenceRoles || []).forEach((r) => {
-    const row = document.createElement('div'); row.className = 'ref-item';
+    const row = document.createElement('div'); row.className = 'ref-item' + (r.neverUse ? ' is-never' : '');
     const lab = document.createElement('strong'); lab.textContent = r.role;
     row.appendChild(lab);
     if (r.url) {
       const a = document.createElement('a'); a.href = r.url; a.target = '_blank'; a.rel = 'noopener';
-      a.className = 'ref-link'; a.textContent = r.name ? `${r.name} — 열기` : r.url;
+      a.className = 'ref-link'; a.textContent = (r.neverUse ? '✕ 사용 금지 — ' : '') + (r.name ? `${r.name} — 열기` : r.url);
       row.appendChild(a);
     } else {
       const sp = document.createElement('span'); sp.className = 'ref-note';
@@ -2047,6 +2089,14 @@ function renderRefRoles() {
     const fd = CANON.fixedDefaults || {};
     note.textContent = `의상 기본값 안내: ${fd.outfitDefaultKo || ''}${fd.davidCapKo ? ' ' + fd.davidCapKo : ''}${fd.museReviewNote ? ' ' + fd.museReviewNote : ''}`.trim();
   }
+  // seq 1043·1044 1-07 v4 데이비드 참조 안내 (프롬프트 탭 컷 프리셋 아래)
+  const v4el = $('#v4Note');
+  if (v4el) {
+    const v = CANON.v4DavidRef || null;
+    v4el.textContent = v
+      ? `1-07 v4 데이비드 참조 (seq 1043·1044): ${v.note || ''}${v.backgroundGuard ? ' · ' + v.backgroundGuard + '.' : ''}${v.one08 ? ' · 1-08: ' + v.one08 : ''}`
+      : '';
+  }
 }
 
 function renderPendingBackgrounds() {
@@ -2061,6 +2111,438 @@ function renderPendingBackgrounds() {
       el.appendChild(s);
     });
   });
+}
+
+/* ─────────────────────────────────────────────────────────────
+   10.7 2단계 — 키프레임 타임라인 · 재생/일시정지 · REC(WebM) · 동선 자동 프롬프트
+   승룡님: "내가 구도나 인물 배치 움직임 영상으로 콘티 짜주고 설명을 너랑 한다음 프롬프트 쓰면 더 영화가 확실해지잖아"
+   ───────────────────────────────────────────────────────────── */
+function kfSnapshot() {
+  const c = state.cam;
+  return {
+    set: state.set, light: state.light,
+    cameraPreset: state.cameraPreset, cameraFocus: state.cameraFocus,
+    selected: state.selected, cut: state.cut,
+    cam: { theta: +c.theta.toFixed(4), phi: +c.phi.toFixed(4), radius: +c.radius.toFixed(3), tx: +c.tx.toFixed(3), ty: +c.ty.toFixed(3), tz: +c.tz.toFixed(3), fov: +c.fov.toFixed(2) },
+    chars: { ian: { ...state.chars.ian }, david: { ...state.chars.david } }
+  };
+}
+function cloneKfState(s) {
+  return {
+    set: s.set, light: s.light, cameraPreset: s.cameraPreset, cameraFocus: s.cameraFocus, selected: s.selected, cut: s.cut || null,
+    cam: { ...s.cam }, chars: { ian: { ...s.chars.ian }, david: { ...s.chars.david } }
+  };
+}
+function persistKeyframes() {
+  try { localStorage.setItem(KF_KEY, JSON.stringify({ v: 1, keyframes: keyframes.map((k) => ({ id: k.id, t: k.t, seq: k.seq, snap: k.snap })) })); } catch (e) { /* 저장 공간 부족 등 — 타임라인은 메모리에라도 유지 */ }
+}
+function loadKeyframes() {
+  keyframes.length = 0; kfSel = null; kfSeq = 0;
+  try {
+    const raw = localStorage.getItem(KF_KEY); if (!raw) return;
+    const data = JSON.parse(raw);
+    const arr = Array.isArray(data) ? data : (data && Array.isArray(data.keyframes) ? data.keyframes : []);
+    arr.forEach((k) => {
+      if (!k || typeof k.t !== 'number' || !k.snap || !k.snap.cam || !k.snap.chars) return;
+      const seq = Number(k.seq) || (kfSeq + 1);
+      kfSeq = Math.max(kfSeq, seq);
+      keyframes.push({ id: String(k.id || ('kf_' + seq.toString(36))), t: clamp(+k.t, 0, KF_MAX_T), seq, snap: k.snap });
+    });
+  } catch (e) { keyframes.length = 0; }
+  keyframes.splice(KF_MAX);
+  sortKeyframes();
+}
+function sortKeyframes() { keyframes.sort((a, b) => (a.t - b.t) || (a.seq - b.seq)); }
+function timelineDuration() { return keyframes.length ? +keyframes[keyframes.length - 1].t.toFixed(3) : 0; }
+function canPlay() { return keyframes.length >= 2 && timelineDuration() > 0.05; }
+
+function addKeyframe() {
+  if (keyframes.length >= KF_MAX) { toast(`키프레임은 최대 ${KF_MAX}개까지예요 — 하나 지우고 추가해 주세요`, 2200); return null; }
+  const last = keyframes[keyframes.length - 1];
+  const t = last ? Math.min(KF_MAX_T, +(last.t + KF_STEP).toFixed(1)) : 0;
+  const seq = ++kfSeq;
+  const kf = { id: 'kf_' + seq.toString(36) + Date.now().toString(36), t, seq, snap: kfSnapshot() };
+  keyframes.push(kf); sortKeyframes(); kfSel = kf.id;
+  persistKeyframes(); renderKeyframes(); updatePlayUI(); refreshPrompt();
+  toast(`키프레임 추가: K${keyframes.indexOf(kf) + 1} ${t.toFixed(1)}s (지금 무대 찍음 — 시간은 목록에서 조절)`, 2000);
+  return kf.id;
+}
+function deleteKeyframe(id) {
+  const i = keyframes.findIndex((k) => k.id === id); if (i < 0) return false;
+  stopPlayback();
+  keyframes.splice(i, 1);
+  if (kfSel === id) kfSel = keyframes.length ? (keyframes[Math.min(i, keyframes.length - 1)] || null).id : null;
+  if (playback.t > timelineDuration()) playback.t = timelineDuration();
+  persistKeyframes(); renderKeyframes(); updatePlayUI(); refreshPrompt();
+  toast('키프레임 삭제', 1400);
+  return true;
+}
+function setKeyframeTime(id, t) {
+  const kf = keyframes.find((k) => k.id === id); if (!kf || !Number.isFinite(t)) return false;
+  stopPlayback();
+  kf.t = clamp(+t.toFixed(2), 0, KF_MAX_T);
+  sortKeyframes();
+  if (playback.t > timelineDuration()) playback.t = timelineDuration();
+  persistKeyframes(); renderKeyframes(); updatePlayUI(); refreshPrompt();
+  return true;
+}
+function overwriteSelectedKeyframe() {
+  const kf = keyframes.find((k) => k.id === kfSel);
+  if (!kf) { toast('먼저 키프레임을 하나 골라 주세요', 1600); return false; }
+  kf.snap = kfSnapshot();
+  persistKeyframes(); renderKeyframes(); refreshPrompt(); updatePlayUI();
+  toast(`K${keyframes.indexOf(kf) + 1} ${kf.t.toFixed(1)}s — 지금 무대로 덮어썼어요`, 1800);
+  return true;
+}
+function clearKeyframes() {
+  if (!keyframes.length) return;
+  stopPlayback();
+  keyframes.length = 0; kfSel = null; playback.t = 0;
+  persistKeyframes(); renderKeyframes(); updatePlayUI(); refreshPrompt();
+  toast('키프레임을 모두 지웠어요', 1600);
+}
+
+function applyKeyframeToStage(kf) {
+  if (!kf) return;
+  const s = cloneKfState(kf.snap);
+  if (s.set && SETS[s.set] && s.set !== state.set) {
+    showSet(s.set); setSliderRanges(); state.selectedProp = null;
+    rebuildProps(); updateBackdropMesh(); renderPropButtons(); updatePropHelper();
+  }
+  if (s.light && LIGHTS[s.light]) applyLighting(s.light, { keepFog: true });
+  ['ian', 'david'].forEach((k) => {
+    Object.assign(state.chars[k], s.chars[k]);
+    const rig = rigs[k];
+    rig.tgt = poseTarget(k, state.chars[k].pose);
+    rig.cur = JSON.parse(JSON.stringify(rig.tgt));
+  });
+  Object.assign(state.cam, s.cam);
+  state.cameraPreset = s.cameraPreset || 'custom';
+  state.cameraFocus = s.cameraFocus || 'both';
+  state.selected = s.selected === 'david' ? 'david' : 'ian';
+  state.cut = s.cut || null;
+  setCutVisibility(currentCut());
+  if (!rigs[state.selected].root.visible) { const alt = visibleKinds()[0]; if (alt) state.selected = alt; }
+  playback.t = clamp(kf.t, 0, timelineDuration());
+  syncUI(); refreshPrompt(); updatePlayUI();
+}
+function selectKeyframe(id) {
+  const kf = keyframes.find((k) => k.id === id); if (!kf) return;
+  stopPlayback();
+  kfSel = id;
+  applyKeyframeToStage(kf);
+  renderKeyframes();
+  toast(`K${keyframes.indexOf(kf) + 1} ${kf.t.toFixed(1)}s — 무대를 이 키프레임으로 옮겼어요`, 1700);
+}
+
+const smooth01 = (u) => { const v = clamp(u, 0, 1); return v * v * (3 - 2 * v); };
+const mixNum = (a, b, s) => a + (b - a) * s;
+function sampleTimeline(t) {
+  const kfs = keyframes; if (!kfs.length) return null;
+  if (kfs.length === 1 || t <= kfs[0].t) return cloneKfState(kfs[0].snap);
+  const last = kfs[kfs.length - 1];
+  if (t >= last.t) return cloneKfState(last.snap);
+  let i = 0; while (i < kfs.length - 2 && kfs[i + 1].t <= t) i++;
+  const A = kfs[i].snap, B = kfs[i + 1].snap;
+  const span = kfs[i + 1].t - kfs[i].t;
+  const s = smooth01(span > 1e-6 ? (t - kfs[i].t) / span : 1);
+  const out = cloneKfState(A); // 자세·세트·조명·컷 같은 이산 값은 구간 시작 키프레임(A) 것
+  ['ian', 'david'].forEach((k) => {
+    ['x', 'z', 'ry', 'headYaw', 'headPitch'].forEach((f) => { out.chars[k][f] = mixNum(A.chars[k][f], B.chars[k][f], s); });
+  });
+  ['theta', 'phi', 'radius', 'tx', 'ty', 'tz', 'fov'].forEach((f) => { out.cam[f] = mixNum(A.cam[f], B.cam[f], s); });
+  return out;
+}
+function applyTimelineAt(t) {
+  const s = sampleTimeline(t); if (!s) return null;
+  if (s.set !== state.set && SETS[s.set]) {
+    showSet(s.set); setSliderRanges(); state.selectedProp = null;
+    rebuildProps(); updateBackdropMesh(); renderPropButtons(); updatePropHelper();
+  }
+  if (s.light && s.light !== state.light) applyLighting(s.light, { keepFog: true });
+  ['ian', 'david'].forEach((k) => {
+    Object.assign(state.chars[k], s.chars[k]);
+    rigs[k].tgt = poseTarget(k, s.chars[k].pose); // 자세 변화는 lerpAnim 이 부드럽게 전환
+  });
+  Object.assign(state.cam, s.cam);
+  state.cameraPreset = s.cameraPreset || 'custom';
+  state.cameraFocus = s.cameraFocus || 'both';
+  state.selected = s.selected === 'david' ? 'david' : 'ian';
+  if (state.cut !== (s.cut || null)) { state.cut = s.cut || null; setCutVisibility(currentCut()); }
+  return s;
+}
+
+function startPlayback(fromStart = false) {
+  if (playback.recording) return false;
+  if (!canPlay()) {
+    toast('키프레임을 2개 이상 찍어 주세요 — [+ 키프레임 추가]를 두 번 누르고 시간 간격을 0.1초 이상으로 두면 재생할 수 있어요', 2600);
+    return false;
+  }
+  playback.duration = timelineDuration();
+  if (fromStart || playback.t >= playback.duration - 1e-3) playback.t = 0;
+  playback.playing = true; playback.endAt = 0;
+  applyTimelineAt(playback.t);
+  updatePlayUI();
+  return true;
+}
+function pausePlayback() {
+  if (playback.recording) { toast('REC 녹화 중에는 잠시 멈출 수 없어요 — 녹화가 끝나면 멈춥니다', 2000); return false; }
+  if (!playback.playing) return false;
+  playback.playing = false;
+  updatePlayUI(); syncUI(); refreshPrompt();
+  return true;
+}
+function stopPlayback() {
+  if (playback.recording) finishRecording();
+  playback.playing = false;
+  updatePlayUI();
+}
+function rewindPlayback() {
+  if (!keyframes.length || playback.recording) return false;
+  playback.playing = false; playback.t = 0;
+  applyTimelineAt(0);
+  syncUI(); refreshPrompt(); updatePlayUI();
+  return true;
+}
+
+function updatePlayUI() {
+  const dur = timelineDuration();
+  playback.duration = dur;
+  if (playback.t > dur) playback.t = dur;
+  const sl = $('#slPlayT');
+  if (sl) { sl.max = String(dur); sl.value = String(clamp(playback.t, 0, dur)); }
+  const vt = $('#valPlayT'); if (vt) vt.textContent = `${clamp(playback.t, 0, dur).toFixed(1)}s`;
+  const tt = $('#valTotalT'); if (tt) tt.textContent = `${dur.toFixed(1)}s`;
+  const can = canPlay();
+  const bp = $('#btnPlay'), bp2 = $('#btnPlay2'), bpz = $('#btnPause'), brw = $('#btnRewind'), brec = $('#btnRec'), brec2 = $('#btnRec2');
+  if (bp) { bp.disabled = playback.playing; bp.textContent = playback.playing ? (playback.recording ? '● REC 중…' : '▶ 재생 중…') : '▶ 재생'; }
+  if (bp2) bp2.disabled = playback.playing;
+  if (bpz) bpz.disabled = !playback.playing || playback.recording;
+  if (brw) brw.disabled = !keyframes.length || playback.recording;
+  if (brec) brec.disabled = playback.recording;
+  if (brec2) brec2.disabled = playback.recording;
+  const rs = $('#recState');
+  if (rs) rs.textContent = playback.recording
+    ? `● REC 녹화 중… ${clamp(playback.t, 0, dur).toFixed(1)} / ${dur.toFixed(1)}s (${PNG_W}×${PNG_H})`
+    : (can ? '녹화 준비됨 — 1회 재생을 1280×720 WebM으로 저장' : '키프레임 2개 이상에서 켜집니다');
+}
+
+function renderKeyframes() {
+  const list = $('#kfList'); if (!list) return;
+  list.innerHTML = '';
+  const cnt = $('#kfCount'); if (cnt) cnt.textContent = `키프레임 ${keyframes.length} / ${KF_MAX}`;
+  const hint = $('#kfHint');
+  if (hint) {
+    hint.textContent = keyframes.length < 2
+      ? '아직 키프레임이 2개 미만입니다 — 무대를 꾸민 뒤 [+ 키프레임 추가]를 두 번 이상 누르면 재생 · REC · 동선 자동 프롬프트가 켜집니다.'
+      : `키프레임 ${keyframes.length}개 · 총 ${timelineDuration().toFixed(1)}s — 라벨을 누르면 무대가 그 키프레임으로 즉시 이동합니다. [선택 키프레임 덮어쓰기]는 지금 무대로 선택 키프레임을 갱신합니다.`;
+  }
+  keyframes.forEach((kf, i) => {
+    const row = document.createElement('div');
+    row.className = 'kf-item' + (kf.id === kfSel ? ' is-active' : '');
+    row.dataset.kfId = kf.id; row.setAttribute('role', 'option'); row.setAttribute('aria-selected', kf.id === kfSel ? 'true' : 'false');
+    const s = kf.snap;
+    row.innerHTML = [
+      `<button type="button" class="kf-jump" data-kf-act="jump" data-kf-id="${kf.id}" title="이 키프레임으로 무대 즉시 이동">K${i + 1} <span>${kf.t.toFixed(1)}s</span></button>`,
+      `<label class="kf-time">시간 <input type="number" min="0" max="${KF_MAX_T}" step="0.1" value="${kf.t.toFixed(1)}" data-kf-act="time" data-kf-id="${kf.id}" inputmode="decimal" aria-label="K${i + 1} 시간(초)"> 초</label>`,
+      `<span class="kf-meta">${escapeHtml(SETS[s.set]?.short || s.set)} · ${escapeHtml(LIGHTS[s.light]?.short || s.light)} · 카메라 ${Number(s.cam.radius).toFixed(1)}m · 이안(${Number(s.chars.ian.x).toFixed(2)}, ${Number(s.chars.ian.z).toFixed(2)}) · 데이비드(${Number(s.chars.david.x).toFixed(2)}, ${Number(s.chars.david.z).toFixed(2)})${s.cut ? ' · 컷 ' + escapeHtml(s.cut) : ''}</span>`,
+      `<button type="button" class="btn small kf-del" data-kf-act="del" data-kf-id="${kf.id}" title="키프레임 삭제" aria-label="K${i + 1} 삭제">✕ 삭제</button>`
+    ].join('');
+    list.appendChild(row);
+  });
+  const ow = $('#btnKfOverwrite'); if (ow) ow.disabled = !kfSel || !keyframes.some((k) => k.id === kfSel);
+}
+
+// ── 동선 자동 요약 (키프레임 2개 이상 → MOTION DIRECTION + 한국어 요약) ──
+const UP_KF = new THREE.Vector3(0, 1, 0);
+function kfCamBasis(cam) {
+  const sp = Math.sin(cam.phi), cp = Math.cos(cam.phi);
+  const pos = new THREE.Vector3(cam.tx + cam.radius * sp * Math.sin(cam.theta), Math.max(0.12, cam.ty + cam.radius * cp), cam.tz + cam.radius * sp * Math.cos(cam.theta));
+  const fwd = new THREE.Vector3(cam.tx - pos.x, 0, cam.tz - pos.z);
+  if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1);
+  fwd.normalize();
+  const right = new THREE.Vector3().crossVectors(fwd, UP_KF).normalize();
+  return { pos, fwd, right };
+}
+const wrapDeg180 = (d) => (((d + 180) % 360) + 360) % 360 - 180;
+const wrapRadPi = (r) => Math.atan2(Math.sin(r), Math.cos(r));
+function motionDelta(a, b) {
+  const basis = kfCamBasis(a.cam);
+  const dxT = b.cam.tx - a.cam.tx, dzT = b.cam.tz - a.cam.tz;
+  const gapA = Math.hypot(a.chars.ian.x - a.chars.david.x, a.chars.ian.z - a.chars.david.z);
+  const gapB = Math.hypot(b.chars.ian.x - b.chars.david.x, b.chars.ian.z - b.chars.david.z);
+  const chars = {};
+  ['ian', 'david'].forEach((k) => {
+    const ca = a.chars[k], cb = b.chars[k];
+    const dx = cb.x - ca.x, dz = cb.z - ca.z;
+    chars[k] = {
+      right: dx * basis.right.x + dz * basis.right.z,
+      fwd: dx * basis.fwd.x + dz * basis.fwd.z,
+      ry: wrapDeg180(cb.ry - ca.ry), hy: cb.headYaw - ca.headYaw, hp: cb.headPitch - ca.headPitch,
+      poseA: ca.pose, poseB: cb.pose
+    };
+  });
+  return {
+    rA: a.cam.radius, rB: b.cam.radius, dR: b.cam.radius - a.cam.radius,
+    dTheta: wrapRadPi(b.cam.theta - a.cam.theta), dPhi: b.cam.phi - a.cam.phi, dFov: b.cam.fov - a.cam.fov, fovA: a.cam.fov, fovB: b.cam.fov,
+    tgtRight: dxT * basis.right.x + dzT * basis.right.z, tgtFwd: dxT * basis.fwd.x + dzT * basis.fwd.z, tgtY: b.cam.ty - a.cam.ty, tyA: a.cam.ty, tyB: b.cam.ty,
+    gapA, gapB, dGap: gapB - gapA, chars
+  };
+}
+function motionPhrases(d) {
+  const en = [], ko = [];
+  const add = (e, k) => { en.push(e); ko.push(k); };
+  const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
+  // 카메라 거리 — 감소 = slow push-in, 증가 = pull back
+  if (Math.abs(d.dR) >= 0.12 && Math.abs(d.dR) >= d.rA * 0.04) {
+    const pct = Math.round((Math.abs(d.dR) / Math.max(0.2, d.rA)) * 100);
+    if (d.dR < 0) add(`slow push-in — the camera closes in from ${f1(d.rA)}m to ${f1(d.rB)}m (about ${pct}% closer)`, `카메라 천천히 다가감(push-in) ${f1(d.rA)}m→${f1(d.rB)}m (약 ${pct}% 가까워짐)`);
+    else add(`pull back — the camera pulls out from ${f1(d.rA)}m to ${f1(d.rB)}m (about ${pct}% farther)`, `카메라 물러남(pull back) ${f1(d.rA)}m→${f1(d.rB)}m (약 ${pct}% 멀어짐)`);
+  }
+  if (Math.abs(d.tgtRight) >= 0.08) add(`the camera pans ${d.tgtRight > 0 ? 'right' : 'left'} (target shifts ${f1(Math.abs(d.tgtRight))}m)`, `카메라 ${d.tgtRight > 0 ? '오른쪽' : '왼쪽'}으로 팬(pan) — 타깃 ${f1(Math.abs(d.tgtRight))}m 이동`);
+  if (Math.abs(d.tgtFwd) >= 0.08) add(`the camera tracks ${d.tgtFwd > 0 ? 'deeper into the scene' : 'toward the camera'} (target shifts ${f1(Math.abs(d.tgtFwd))}m)`, `카메라 타깃이 ${d.tgtFwd > 0 ? '안쪽(멀게)' : '카메라 쪽(가깝게)'} ${f1(Math.abs(d.tgtFwd))}m 이동(track)`);
+  if (Math.abs(d.tgtY) >= 0.06) add(`the camera tilts ${d.tgtY > 0 ? 'up' : 'down'} (target height ${f1(d.tyA)}m → ${f1(d.tyB)}m)`, `카메라 ${d.tgtY > 0 ? '위로' : '아래로'} 틸트(tilt) — 타깃 높이 ${f1(d.tyA)}m→${f1(d.tyB)}m`);
+  if (Math.abs(d.dTheta) >= 0.05) { const dg = Math.round((Math.abs(d.dTheta) * 180) / Math.PI); add(`the camera arcs ${d.dTheta > 0 ? 'to the right' : 'to the left'} around the subject (~${dg}°)`, `카메라가 피사체 주위를 ${d.dTheta > 0 ? '오른쪽' : '왼쪽'}으로 약 ${dg}° 돎(orbit)`); }
+  if (Math.abs(d.dPhi) >= 0.03) { if (d.dPhi < 0) add('the camera cranes up to a higher angle', '카메라가 위로 올라감(크레인 업·하이 앵글)'); else add('the camera lowers toward a low angle', '카메라가 아래로 내려감(로우 앵글 쪽)'); }
+  if (Math.abs(d.dFov) >= 2) { if (d.dFov < 0) add(`the lens tightens (zoom in, fov ${Math.round(d.fovA)}° → ${Math.round(d.fovB)}°)`, `렌즈가 좁아짐(줌 인, 화각 ${Math.round(d.fovA)}°→${Math.round(d.fovB)}°)`); else add(`the lens widens (zoom out, fov ${Math.round(d.fovA)}° → ${Math.round(d.fovB)}°)`, `렌즈가 넓어짐(줌 아웃, 화각 ${Math.round(d.fovA)}°→${Math.round(d.fovB)}°)`); }
+  // 두 사람 사이 거리
+  if (Math.abs(d.dGap) >= 0.1) { if (d.dGap < 0) add(`the two step closer together (distance ${f1(d.gapA)}m → ${f1(d.gapB)}m)`, `두 사람 거리 ${f1(d.gapA)}m→${f1(d.gapB)}m 좁아짐(다가섬)`); else add(`the two move apart (distance ${f1(d.gapA)}m → ${f1(d.gapB)}m)`, `두 사람 거리 ${f1(d.gapA)}m→${f1(d.gapB)}m 벌어짐(멀어짐)`); }
+  // 인물별 이동·몸 회전·고개·자세
+  ['ian', 'david'].forEach((k) => {
+    const c = d.chars[k], nm = NAME[k], ko = KO_NAME[k];
+    if (Math.abs(c.right) >= 0.1) add(`${nm} moves screen-${c.right > 0 ? 'right' : 'left'} (${f1(Math.abs(c.right))}m)`, `${ko} 화면 ${c.right > 0 ? '오른쪽' : '왼쪽'}으로 ${f1(Math.abs(c.right))}m 이동`);
+    if (Math.abs(c.fwd) >= 0.1) add(`${nm} moves ${c.fwd > 0 ? 'away from the camera' : 'toward the camera'} (${f1(Math.abs(c.fwd))}m)`, `${ko} 카메라에서 ${c.fwd > 0 ? '멀어짐' : '다가옴'} ${f1(Math.abs(c.fwd))}m`);
+    if (Math.abs(c.ry) >= 8) add(`${nm} turns his body ${c.ry < 0 ? 'to his right' : 'to his left'} (~${Math.round(Math.abs(c.ry))}°)`, `${ko} 몸을 ${c.ry < 0 ? '오른쪽' : '왼쪽'}으로 약 ${Math.round(Math.abs(c.ry))}° 회전`);
+    if (Math.abs(c.hy) >= 5) add(`${nm} turns his head ${c.hy > 0 ? 'to his left' : 'to his right'} (~${Math.round(Math.abs(c.hy))}°)`, `${ko} 고개를 ${c.hy > 0 ? '왼쪽' : '오른쪽'}으로 약 ${Math.round(Math.abs(c.hy))}°`);
+    if (Math.abs(c.hp) >= 4) add(`${nm} ${c.hp > 0 ? 'lifts' : 'lowers'} his head (~${Math.round(Math.abs(c.hp))}°)`, `${ko} 고개를 ${c.hp > 0 ? '들어 올림' : '떨굼'} 약 ${Math.round(Math.abs(c.hp))}°`);
+    if (c.poseA !== c.poseB) add(`${nm} shifts posture (${POSE_TEXT[c.poseA] || c.poseA} → ${POSE_TEXT[c.poseB] || c.poseB})`, `${ko} 자세 ${POSE_KO[c.poseA] || c.poseA}→${POSE_KO[c.poseB] || c.poseB}`);
+  });
+  return { en, ko };
+}
+function motionAnalysis() {
+  const kfs = keyframes; if (kfs.length < 2) return null;
+  const first = kfs[0], last = kfs[kfs.length - 1];
+  const dur = Math.max(0, last.t - first.t);
+  const overall = motionPhrases(motionDelta(first.snap, last.snap));
+  const segs = [];
+  for (let i = 0; i < kfs.length - 1; i++) {
+    const a = kfs[i], b = kfs[i + 1];
+    const ph = motionPhrases(motionDelta(a.snap, b.snap));
+    segs.push({ a: i + 1, b: i + 2, tA: a.t, tB: b.t, en: ph.en, ko: ph.ko });
+  }
+  const keyTimes = kfs.map((k, i) => `K${i + 1} ${k.t.toFixed(1)}s`).join(' → ');
+  // 키프레임이 2개면 전체=그 구간 하나라 구간별 문장을 덧붙이지 않는다(중복 방지). 3개 이상일 때만 구간별로 나열.
+  const multi = kfs.length > 2;
+  const segEn = multi ? `Segments — ${segs.map((s) => `K${s.a}→K${s.b} (${s.tA.toFixed(1)}→${s.tB.toFixed(1)}s): ${s.en.length ? s.en.join('; ') : 'no change'}`).join('. ')}. ` : '';
+  const segKo = multi ? ` · 구간별: ${segs.map((s) => `K${s.a}→K${s.b} ${s.en.length ? s.ko.join(' · ') : '변화 없음'}`).join(' / ')}` : '';
+  const overallEn = overall.en.length ? overall.en.join('; ') : 'almost no net change — holds the same framing and placement';
+  const overallKo = overall.ko.length ? overall.ko.join(' · ') : '전체적으로 뚜렷한 변화 없음(같은 구도 유지)';
+  const en = `MOTION DIRECTION (auto from keyframes): ${kfs.length} keys over ${dur.toFixed(1)}s (${keyTimes}). Overall: ${overallEn}. ${segEn}Keep the move smooth and continuous: one continuous take, no cut inside.`;
+  const ko = `MOTION SUMMARY (한국어): ${dur.toFixed(1)}초 · 키프레임 ${kfs.length}개(${keyTimes}) · 전체: ${overallKo}${segKo}`;
+  return { en, ko, dur, keyTimes, overall, segs };
+}
+function motionPrompt() { const m = motionAnalysis(); return m ? [m.en, m.ko].join('\n') : ''; }
+function motionSummaryKo() { const m = motionAnalysis(); return m ? m.ko.replace(/^MOTION SUMMARY \(한국어\): /, '') : ''; }
+function motionSummaryText() { const m = motionAnalysis(); return m ? [m.en, m.ko].join('\n') : ''; }
+function updateMotionUI() {
+  const has = keyframes.length >= 2;
+  const ms = $('#kfMotionState'); if (ms) ms.textContent = has ? '동선 요약 준비됨 — 프롬프트 탭 MOTION DIRECTION 줄에 자동 반영' : '키프레임 2개 이상에서 자동 생성';
+  const mm = $('#motionSummary'); if (mm) mm.textContent = has ? motionSummaryKo() : '';
+  const mp = $('#motionSummaryPrompt'); if (mp) mp.textContent = has ? motionSummaryKo() : '키프레임 2개 이상을 찍으면 여기에 동선 한국어 요약이 자동으로 나옵니다.';
+}
+
+// ── REC: canvas.captureStream(30) + MediaRecorder → .webm 자동 다운로드 (가이드 숨김·1280×720 1회 재생) ──
+const REC_MIMES = ['video/webm;codecs=vp9', 'video/webm'];
+function recSupported() {
+  return typeof MediaRecorder !== 'undefined' && typeof canvas.captureStream === 'function';
+}
+function pickRecMime() {
+  if (typeof MediaRecorder === 'undefined') return '';
+  const sup = (typeof MediaRecorder.isTypeSupported === 'function') ? (m) => { try { return MediaRecorder.isTypeSupported(m); } catch (e) { return false; } } : null;
+  if (!sup) return 'video/webm';
+  for (const m of REC_MIMES) if (sup(m)) return m;
+  return '';
+}
+function startRecording() {
+  if (playback.recording) return false;
+  if (!recSupported()) {
+    toast('이 브라우저는 MediaRecorder / canvas.captureStream 영상 녹화를 지원하지 않아요 — Chrome·Edge 최신 버전에서 열어 주세요 (구도 PNG 저장은 그대로 됩니다)', 3800);
+    return false;
+  }
+  if (!canPlay()) {
+    toast('녹화할 타임라인이 없어요 — 키프레임을 2개 이상 찍고 시간 간격을 0.1초 이상으로 두어 주세요', 2800);
+    return false;
+  }
+  const mime = pickRecMime();
+  try {
+    playback.prevDpr = renderer.getPixelRatio();
+    capturing = true;
+    setGuidesVisible(false);
+    renderer.setPixelRatio(1);
+    renderer.setSize(PNG_W, PNG_H, false);
+    renderer.render(scene, camera);
+    const stream = canvas.captureStream(30);
+    const opts = { videoBitsPerSecond: 6000000 };
+    if (mime) opts.mimeType = mime;
+    const rec = new MediaRecorder(stream, opts);
+    playback.chunks = []; playback.stream = stream; playback.rec = rec;
+    rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) playback.chunks.push(ev.data); };
+    rec.onerror = (ev) => { toast('녹화 오류: ' + ((ev && ev.error && ev.error.name) || '알 수 없는 오류'), 2400); finishRecording(); };
+    rec.onstop = () => finalizeRecording(mime);
+    playback.recording = true;
+    playback.t = 0; playback.duration = timelineDuration(); playback.endAt = 0;
+    playback.playing = true;
+    applyTimelineAt(0);
+    rec.start(100);
+    updatePlayUI();
+    toast(`● REC 녹화 시작 — ${playback.duration.toFixed(1)}초 타임라인 1회 재생 (${mime || 'WebM 기본'})`, 1900);
+    clearTimeout(playback.safety);
+    playback.safety = setTimeout(() => { if (playback.recording) finishRecording(); }, (playback.duration + 8) * 1000);
+    return true;
+  } catch (e) {
+    cleanupRecording();
+    toast('녹화를 시작하지 못했어요: ' + ((e && e.message) || e), 2600);
+    return false;
+  }
+}
+function finishRecording() {
+  clearTimeout(playback.safety);
+  playback.playing = false;
+  const rec = playback.rec;
+  if (!rec) { cleanupRecording(); return; }
+  try {
+    if (rec.state !== 'inactive') { rec.stop(); return; }
+  } catch (e) { /* 아래에서 직접 정리 */ }
+  finalizeRecording('');
+}
+function finalizeRecording(mime) {
+  if (!playback.rec) return;
+  const chunks = playback.chunks; playback.chunks = [];
+  cleanupRecording();
+  let blob = null;
+  try { blob = new Blob(chunks, { type: 'video/webm' }); } catch (e) { blob = null; }
+  if (!blob || !blob.size) { toast('녹화된 영상 데이터가 비어 있어요 — 다시 시도해 주세요', 2400); return; }
+  const name = `zanyeo_${state.set}_${state.light}_motion_${stamp()}_${PNG_W}x${PNG_H}.webm`;
+  playback.lastName = name;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 6000);
+  toast(`● REC 영상 저장 완료 (${PNG_W}×${PNG_H} WebM, ${(blob.size / 1024).toFixed(0)}KB): ${name}`, 3400);
+}
+function cleanupRecording() {
+  const st = playback.stream; playback.stream = null; playback.rec = null;
+  if (st) { try { st.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ } }
+  playback.recording = false; playback.playing = false; playback.endAt = 0;
+  clearTimeout(playback.safety);
+  // 화면 크기·가이드 복원 (savePng 와 같은 방식)
+  renderer.setPixelRatio(playback.prevDpr || 1);
+  renderer.setSize(cssW, cssH, false);
+  camera.aspect = 16 / 9; camera.updateProjectionMatrix();
+  renderer.render(scene, camera);
+  setGuidesVisible(true);
+  capturing = false;
+  updatePlayUI(); syncUI(); refreshPrompt();
 }
 
 function camLabel() {
@@ -2603,6 +3085,39 @@ $('#btnSaveEnd').addEventListener('click', () => saveSlot('end'));
 $('#btnViewStart').addEventListener('click', () => viewSlot('start'));
 $('#btnViewEnd').addEventListener('click', () => viewSlot('end'));
 
+// ── 2단계: 키프레임 타임라인 · 재생 · REC · 동선 요약 배선 ──
+$('#btnKfAdd').addEventListener('click', addKeyframe);
+$('#btnKfOverwrite').addEventListener('click', overwriteSelectedKeyframe);
+$('#btnKfClear').addEventListener('click', clearKeyframes);
+$('#kfList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-kf-act]'); if (!b) return;
+  if (b.dataset.kfAct === 'jump') selectKeyframe(b.dataset.kfId);
+  else if (b.dataset.kfAct === 'del') deleteKeyframe(b.dataset.kfId);
+});
+$('#kfList').addEventListener('change', (e) => {
+  const inp = e.target.closest('input[data-kf-act="time"]'); if (!inp) return;
+  setKeyframeTime(inp.dataset.kfId, parseFloat(inp.value));
+});
+$('#slPlayT').addEventListener('input', () => {
+  if (playback.recording) return;
+  playback.playing = false;
+  playback.t = clamp(parseFloat($('#slPlayT').value) || 0, 0, timelineDuration());
+  applyTimelineAt(playback.t);
+  updatePlayUI(); syncUI(); refreshPrompt();
+});
+$('#btnPlay').addEventListener('click', () => startPlayback(false));
+$('#btnPlay2').addEventListener('click', () => startPlayback(false));
+$('#btnPause').addEventListener('click', pausePlayback);
+$('#btnRewind').addEventListener('click', rewindPlayback);
+$('#btnRec').addEventListener('click', startRecording);
+$('#btnRec2').addEventListener('click', startRecording);
+$('#btnCopyMotion').addEventListener('click', async () => {
+  const text = motionSummaryText();
+  if (!text) { toast('키프레임을 2개 이상 찍으면 동선 요약이 만들어져요', 2000); return; }
+  const ok = await copyText(text);
+  toast(ok ? '동선 요약 복사됨 — 씨캣에게 붙여 넣어 다듬어 보세요' : '복사 실패', 1900);
+});
+
 /* ─────────────────────────────────────────────────────────────
    13. 크기 조절(16:9 무대) · 애니메이션 루프
    ───────────────────────────────────────────────────────────── */
@@ -2631,10 +3146,35 @@ window.addEventListener('resize', resizeStage);
 window.addEventListener('orientationchange', () => setTimeout(resizeStage, 120));
 
 let lastT = performance.now();
+let lastPlaySync = 0;
 function tick(now) {
-  const dt = Math.min(0.05, (now - lastT) / 1000);
+  const rawDt = Math.max(0, (now - lastT) / 1000);
+  const dt = Math.min(0.05, rawDt);
   lastT = now;
   const k = 1 - Math.exp(-11 * dt);
+
+  // 2단계: 타임라인 재생 (재생·녹화 중에는 키프레임 사이를 보간해 무대를 실제로 움직인다)
+  if (playback.playing && playback.rec && playback.recording) {
+    // REC: 녹화 중에는 실제 시간에 맞춰 진행 (동영상 길이 = 타임라인 길이)
+    playback.t = Math.min(playback.duration, playback.t + Math.min(0.25, rawDt));
+    applyTimelineAt(playback.t);
+    if (playback.t >= playback.duration - 1e-4) {
+      if (!playback.endAt) playback.endAt = now + 260;
+      else if (now >= playback.endAt) finishRecording();
+    }
+    updatePlayUI();
+  } else if (playback.playing) {
+    playback.t = Math.min(playback.duration, playback.t + Math.min(0.25, rawDt));
+    applyTimelineAt(playback.t);
+    if (now - lastPlaySync > 140) { lastPlaySync = now; syncUI(); }
+    if (playback.t >= playback.duration - 1e-4) {
+      playback.t = playback.duration;
+      playback.playing = false;
+      syncUI(); refreshPrompt();
+      toast('▶ 재생 끝 — 다시 보려면 [▶ 재생] 또는 [⏮ 처음으로]', 1700);
+    }
+    updatePlayUI();
+  }
 
   ['ian', 'david'].forEach((kind) => {
     const rig = rigs[kind];
@@ -2661,6 +3201,7 @@ loadSlots();
 loadFixedSlot();
 loadShotFields();
 loadLibrary();
+loadKeyframes();
 renderCutButtons();
 renderRefRoles();
 renderPendingBackgrounds();
@@ -2673,6 +3214,8 @@ setSliderRanges();
 state.cam.theta = 0;
 applyCameraPreset('medium', { resetTheta: true });
 updateBackdropMesh();
+renderKeyframes();
+updatePlayUI();
 resizeStage();
 syncUI();
 refreshPrompt();
@@ -2700,5 +3243,13 @@ window.__studio = {
   updateBackdropMesh, setBackdropFromFile, setBackdropFromUrl, removeBackdrop,
   setSnapshot, applySetSnapshot, saveSetAsset, loadSetAsset, deleteSetAsset, saveShotAsset, loadShotAsset, duplicateShotAsset, deleteShotAsset, newShotFromSet,
   exportJson, importJsonText, renderLibraryLists, renderPropButtons, isSidesSwapped, updateSwapWarning,
-  selRing, propBox, get capturing() { return capturing; }, get cssSize() { return { w: cssW, h: cssH }; }
+  selRing, propBox, get capturing() { return capturing; }, get cssSize() { return { w: cssW, h: cssH }; },
+  // 2단계: 키프레임 타임라인 · 재생 · REC · 동선 자동 요약
+  keyframes, KF_KEY, KF_MAX, KF_STEP, playback, kfSnapshot, kfSnapshotState: cloneKfState,
+  addKeyframe, deleteKeyframe, setKeyframeTime, overwriteSelectedKeyframe, clearKeyframes, selectKeyframe, applyKeyframeToStage,
+  sampleTimeline, applyTimelineAt, timelineDuration, canPlay, startPlayback, pausePlayback, stopPlayback, rewindPlayback,
+  updatePlayUI, renderKeyframes, sortKeyframes, persistKeyframes, loadKeyframes,
+  motionDelta, motionPhrases, motionAnalysis, motionPrompt, motionSummaryKo, motionSummaryText, updateMotionUI, kfCamBasis,
+  recSupported, pickRecMime, startRecording, finishRecording, REC_MIMES,
+  get kfSel() { return kfSel; }
 };

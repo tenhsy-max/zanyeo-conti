@@ -43,6 +43,8 @@
       <button id="btnViewEnd" class="chip" type="button" disabled>▶ 끝 보기</button>
       <button id="btnPng2" class="chip accent" type="button">구도 PNG</button>
       <button id="btnPrompt2" class="chip accent" type="button">프롬프트 복사</button>
+      <button id="btnPlay2" class="chip" type="button" title="키프레임 타임라인 재생">▶ 재생</button>
+      <button id="btnRec2" class="chip accent" type="button" title="타임라인 1회 재생을 1280×720 WebM 영상으로 저장">● REC</button>
     </div>
 
     <div class="dock-head">
@@ -51,6 +53,7 @@
         <button class="tab" role="tab" aria-selected="false" data-tab="camera" type="button">카메라</button>
         <button class="tab" role="tab" aria-selected="false" data-tab="light" type="button">조명·세트</button>
         <button class="tab" role="tab" aria-selected="false" data-tab="props" type="button">배경·소품</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="timeline" type="button">타임라인</button>
         <button class="tab" role="tab" aria-selected="false" data-tab="assets" type="button">샷·에셋</button>
         <button class="tab" role="tab" aria-selected="false" data-tab="prompt" type="button">프롬프트</button>
       </div>
@@ -203,6 +206,43 @@
         </div>
       </div>
 
+      <!-- 타임라인 (2단계: 키프레임 · 재생/일시정지 · REC · 동선 자동 요약) -->
+      <div class="panel" data-panel="timeline" role="tabpanel">
+        <div class="group kf-group">
+          <div class="group-title">키프레임 타임라인 <small>최대 12개 · [+ 키프레임 추가]로 지금 무대(인물 위치 X/Z · 몸 회전 Y · 고개 좌우/상하 · 카메라 위치/타깃)를 찍습니다 · 새 키프레임 시간은 기본 +2초 · 라벨을 누르면 무대가 즉시 그 키프레임으로 이동</small></div>
+          <div class="row">
+            <button id="btnKfAdd" class="btn small primary" type="button">+ 키프레임 추가</button>
+            <button id="btnKfOverwrite" class="btn small" type="button" disabled>선택 키프레임 덮어쓰기</button>
+            <button id="btnKfClear" class="btn small" type="button">전체 초기화</button>
+            <span class="hint" id="kfCount">키프레임 0 / 12</span>
+          </div>
+          <div id="kfList" class="kf-list" role="listbox" aria-label="키프레임 목록"></div>
+          <p class="fine" id="kfHint">아직 키프레임이 없습니다 — 무대를 꾸민 뒤 [+ 키프레임 추가]를 두 번 이상 누르면 재생 · REC · 동선 자동 프롬프트가 켜집니다.</p>
+        </div>
+        <div class="group kf-play">
+          <div class="group-title">재생 · 일시정지 · 타임라인 스크러버 <small>키프레임 사이를 부드럽게(smoothstep) 보간해 3D 무대에서 실제로 움직입니다 · REC는 가이드를 숨긴 1280×720 1회 재생을 WebM으로 저장</small></div>
+          <div class="row">
+            <button id="btnPlay" class="btn small primary" type="button">▶ 재생</button>
+            <button id="btnPause" class="btn small" type="button" disabled>⏸ 일시정지</button>
+            <button id="btnRewind" class="btn small" type="button">⏮ 처음으로</button>
+            <button id="btnRec" class="btn small rec" type="button">● REC 영상 저장</button>
+            <span class="hint" id="recState"></span>
+          </div>
+          <label class="slider wide">
+            <span>현재 시간 <em id="valPlayT">0.0s</em> / 총 <em id="valTotalT">0.0s</em></span>
+            <input id="slPlayT" type="range" min="0" max="0" step="0.05" value="0" aria-label="타임라인 현재 시간(초)">
+          </label>
+        </div>
+        <div class="group kf-motion">
+          <div class="group-title">동선 자동 요약 <small>키프레임 2개 이상이면 실제 변화(카메라 거리·팬·틸트·인물 이동·몸 회전·고개)를 감지해 프롬프트에 MOTION DIRECTION (auto from keyframes) 줄과 한국어 요약을 자동으로 넣습니다</small></div>
+          <div class="row">
+            <button id="btnCopyMotion" class="btn small" type="button">동선 요약 복사</button>
+            <span class="hint" id="kfMotionState">키프레임 2개 이상에서 자동 생성</span>
+          </div>
+          <p class="fine" id="motionSummary"></p>
+        </div>
+      </div>
+
       <!-- 샷·에셋 -->
       <div class="panel" data-panel="assets" role="tabpanel">
         <div class="row">
@@ -238,12 +278,13 @@
         </div>
 
         <div class="group cut-preset">
-          <div class="group-title">1-07 v3 컷 프리셋 (9컷) <small>seq 1033 v3 · 누르면 추천 카메라·인물 각도·짧은 지시문·대사·참조가 아래 프롬프트에 반영 · 이안 발은 화면에 넣지 않음 · c3-1 로켓 쥐는 손 제외 · 데이비드 A안(가죽 뉴스보이 캡)</small></div>
-          <div class="btn-grid cols-5" id="cutGroup" role="group" aria-label="1-07 v3 컷 프리셋"></div>
+          <div class="group-title">1-07 v4 컷 프리셋 (9컷) <small>seq 1033 v3 동작·대사·초 그대로 + seq 1043·1044 v4 데이비드 참조 · 누르면 추천 카메라·인물 각도·짧은 지시문·대사·참조가 아래 프롬프트에 반영 · 이안 발은 화면에 넣지 않음 · c3-1 로켓 쥐는 손 제외 · 데이비드 A안(가죽 뉴스보이 캡)</small></div>
+          <div class="btn-grid cols-5" id="cutGroup" role="group" aria-label="1-07 v4 컷 프리셋"></div>
           <div class="row">
             <span class="hint" id="cutInfo">컷 선택 없음 — 컷을 누르면 그 컷의 짧은 지시문·대사·참조가 프롬프트에 붙습니다.</span>
             <button id="btnClearCut" class="btn small" type="button">컷 해제</button>
           </div>
+          <p class="fine v4-note" id="v4Note"></p>
         </div>
 
         <div class="group shot-fields">
@@ -279,8 +320,9 @@
           <div id="forbiddenList" class="forbidden-list"></div>
         </div>
 
+        <p class="fine" id="motionSummaryPrompt">키프레임 2개 이상을 찍으면 여기에 동선 한국어 요약이 자동으로 나옵니다.</p>
         <textarea id="promptBox" readonly spellcheck="false" aria-label="Google Flow용 영문 프롬프트"></textarea>
-        <p class="fine" id="canonNote">공식 기준: seq 946 본편 에셋 12장 · seq 971·973 · seq 998 1-07 시험 기준 v1 · seq 1024 (a) 의상 문구는 기본값·장면 대본 우선 / (b) 컷 소품은 fixed가 아닌 컷별 칸(props)에만 · seq 1033 1-07 v3 9컷 · seq 1034 미확정 배경 표시 · seq 1035·1037 데이비드 A안(본편 얼굴 + 짙은 갈색 가죽 뉴스보이 캡, leather 유지) 확정 · seq 1036 출력물 구조(역할 라벨 참조·금지 목록·고정 인물 문구). 프롬프트 고정 문구는 하드코딩하지 않았습니다 — canon/fixed-block.json 의 fixed 또는 위 세 슬롯/JSON 불러오기로 넣으면 프롬프트 맨 위에 그대로 들어가고, 아래 컷 프리셋·컷별 칸·LOCATION·LIGHT·BLOCKING·POSES &amp; GAZE·CAMERA·REFERENCES·REFERENCE ROLES 는 3D 무대에서 자동 조합됩니다. 인물 얼굴·의상·이목구비 최종 일치 검수는 뮤지 담당.</p>
+        <p class="fine" id="canonNote">공식 기준: seq 946 본편 에셋 12장 · seq 971·973 · seq 998 1-07 시험 기준 v1 · seq 1024 (a) 의상 문구는 기본값·장면 대본 우선 / (b) 컷 소품은 fixed가 아닌 컷별 칸(props)에만 · seq 1033 1-07 v3 9컷(동작·대사·초) · seq 1034 미확정 배경 표시 · seq 1035·1037 데이비드 A안(본편 얼굴 + 짙은 갈색 가죽 뉴스보이 캡, leather 유지) 확정 · seq 1036 출력물 구조(역할 라벨 참조·금지 목록·고정 인물 문구) · seq 1043·1044 1-07 v4(데이비드 혼자 컷은 A안 새 시트 옆모습이 으뜸 · 반대 옆모습은 1-07·1-08 사용 금지 · 시트 뒤 폐허/번개 방지 배경 그림 동시 투입). 프롬프트 고정 문구는 하드코딩하지 않았습니다 — canon/fixed-block.json 의 fixed 또는 위 세 슬롯/JSON 불러오기로 넣으면 프롬프트 맨 위에 그대로 들어가고, 아래 컷 프리셋·컷별 칸·LOCATION·LIGHT·BLOCKING·POSES &amp; GAZE·CAMERA·MOTION DIRECTION(키프레임 2개 이상 시 자동)·REFERENCES·REFERENCE ROLES 는 3D 무대에서 자동 조합됩니다. 인물 얼굴·의상·이목구비 최종 일치 검수는 뮤지 담당.</p>
       </div>
 
     </div>

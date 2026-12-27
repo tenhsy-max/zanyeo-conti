@@ -1,7 +1,7 @@
 {
-  "version": "skeleton-0.4-v3",
-  "status": "MUSE_REVIEWED_2026-12-27 (seq 1024·1033~1037 반영)",
-  "note": "seq 995~1037 반영. 이 파일이 유일한 고정 문구 교체 지점입니다. fixed.ian / fixed.david / fixed.faces 칸은 계속 비워 둔 편집 슬롯입니다(기본 텍스트 없음). 같은 구조의 JSON을 앱 [샷·에셋 → JSON 가져오기]로 불러오거나 '프롬프트' 탭의 세 슬롯에 붙여넣으면 프롬프트 맨 위에 그대로 들어갑니다. seq 1024 (a) 의상 문구는 기본값·장면 대본 우선, (b) 컷 소품은 fixed가 아니라 shot_template(컷별 칸)에만. seq 1035·1037 데이비드 A안(본편 얼굴 + 짙은 갈색 가죽 뉴스보이 캡) 확정 — B안 시트 데이비드·천 캡·통째 다인 시트는 금지 목록에 넣고 기본 참조에서 뺐습니다. seq 1034 미확정 배경 3건은 pendingBackgrounds에 '미확정'으로 표시합니다. 인물 얼굴·의상·이목구비 최종 일치 검수는 뮤지 담당입니다.",
+  "version": "skeleton-0.4-v4",
+  "status": "MUSE_REVIEWED_2026-12-27 v4 (seq 1024·1033~1037·1043·1044 반영)",
+  "note": "seq 995~1044 반영. 이 파일이 유일한 고정 문구 교체 지점입니다. fixed.ian / fixed.david / fixed.faces 칸은 계속 비워 둔 편집 슬롯입니다(기본 텍스트 없음). 같은 구조의 JSON을 앱 [샷·에셋 → JSON 가져오기]로 불러오거나 '프롬프트' 탭의 세 슬롯에 붙여넣으면 프롬프트 맨 위에 그대로 들어갑니다. seq 1024 (a) 의상 문구는 기본값·장면 대본 우선, (b) 컷 소품은 fixed가 아니라 shot_template(컷별 칸)에만. seq 1035·1037 데이비드 A안(본편 얼굴 + 짙은 갈색 가죽 뉴스보이 캡) 확정 — B안 시트 데이비드·천 캡·통째 다인 시트는 금지 목록에 넣고 기본 참조에서 뺐습니다. seq 1034 미확정 배경 3건은 pendingBackgrounds에 '미확정'으로 표시합니다. seq 1043·1044 (1-07·1-08 지시문 v4 — seq 1033 교체): 동작·대사·초는 그대로, 데이비드 참조만 v4로 바꿨습니다 — 데이비드 혼자 나오는 컷은 승룡님이 승인한 새 시트(seq 1035)의 옆모습(1AgroSFaEwPy29DqfX7ULZ3hwpGFpipwN)을 으뜸으로, '반대 옆모습'은 1-07·1-08에 쓰지 않기, 시트 뒤의 폐허/번개가 따라오지 않게 배경 그림을 꼭 함께 투입. 1-08 경계선은 전등 여섯 넣기로 승룡님 결정(c3-3 보류는 새 배경이 나오면 해제). 인물 얼굴·의상·이목구비 최종 일치 검수는 뮤지 담당입니다.",
   "fixed": {
     "ian": "",
     "david": "",
@@ -85,25 +85,28 @@
     {
       "id": "david_a_front",
       "who": "david",
-      "role": "으뜸 얼굴 = 데이비드 A안 시트 · 정면",
-      "roleEn": "primary face = David A-plan sheet, front",
+      "role": "으뜸 얼굴 = 데이비드 A안 시트 · 정면 (두 사람 컷)",
+      "roleEn": "primary face = David A-plan sheet, front (two-person cuts)",
       "name": "데이비드 A안 정면 (승룡님 승인 완료, seq 1035)",
       "url": "https://drive.google.com/file/d/15p9txuWtdjY5rbinzIII9hzfZeoOjZuw/view?usp=drivesdk"
     },
     {
       "id": "david_a_side",
       "who": "david",
-      "role": "같은 사람 = 데이비드 A안 시트 · 옆모습",
-      "roleEn": "same person = David A-plan sheet, side",
-      "name": "데이비드 A안 옆모습 (승룡님 승인 완료, seq 1035)",
+      "role": "데이비드 A안 새 시트 옆모습 (혼자 컷 으뜸 · 1-07 v4)",
+      "roleEn": "David A-plan new sheet side view (PRIMARY reference for solo-David cuts, seq 1043 v4)",
+      "name": "데이비드 A안 옆모습 — 데이비드 혼자 컷 으뜸 (승룡님 승인, seq 1035·1043 v4)",
+      "primaryFor": "solo-david",
       "url": "https://drive.google.com/file/d/1AgroSFaEwPy29DqfX7ULZ3hwpGFpipwN/view?usp=drivesdk"
     },
     {
       "id": "david_a_side2",
       "who": "david",
-      "role": "같은 사람 = 데이비드 A안 시트 · 반대 옆모습",
-      "roleEn": "same person = David A-plan sheet, opposite side",
-      "name": "데이비드 A안 반대 옆모습 (승룡님 승인 완료, seq 1035)",
+      "role": "✕ 사용 안 함(1-07·1-08) = 데이비드 A안 반대 옆모습",
+      "roleEn": "never use in 1-07·1-08 = David A-plan opposite profile",
+      "name": "데이비드 A안 반대 옆모습 (승룡님 승인 완료, seq 1035 — 1-07·1-08에는 쓰지 않음 · seq 1043·1044 v4)",
+      "neverUse": true,
+      "neverUseIn": ["1-07", "1-08"],
       "url": "https://drive.google.com/file/d/1vAvyExnXHBiswTPDnY_LBjjwXEMEfcXv/view?usp=drivesdk"
     },
     {
@@ -155,6 +158,23 @@
       "url": "https://drive.google.com/file/d/1MLJj0hIaBWaW_hQf_q1GPiGq3WQhhgyj/view"
     }
   ],
+  "v4DavidRef": {
+    "note": "seq 1043·1044 (1-07·1-08 지시문 v4 — seq 1033 교체): 동작·대사·초는 그대로, 바뀐 것은 데이비드 참조와 1-08 경계선 전등 여섯. 데이비드 혼자 나오는 컷은 승룡님이 승인한 새 시트(seq 1035)의 옆모습을 으뜸으로 넣는다. 데이비드는 화면 왼쪽에서 오른쪽을 보므로 '반대 옆모습'은 1-07·1-08에 쓰지 않는다. 시트 뒤의 폐허와 번개가 따라오지 않게 배경 그림을 꼭 함께 넣는다.",
+    "soloDavidPrimary": {
+      "id": "david_a_side",
+      "name": "데이비드 A안 새 시트 옆모습",
+      "url": "https://drive.google.com/file/d/1AgroSFaEwPy29DqfX7ULZ3hwpGFpipwN/view?usp=drivesdk"
+    },
+    "neverUseIn107_108": ["david_a_side2"],
+    "neverUseNote": "'반대 옆모습'은 1-07·1-08에 쓰지 않는다 — 데이비드는 화면 왼쪽에서 오른쪽을 본다 (David always looks from screen-left to screen-right)",
+    "backgroundGuard": "시트 뒤의 폐허와 번개가 따라오지 않게 배경 그림을 꼭 함께 넣는다 (배경 그림 동시 투입)",
+    "promptLine": "V4 DAVID REF (seq 1043·1044): Solo-David cuts use the new approved sheet's side view (1AgroSFaEwPy29DqfX7ULZ3hwpGFpipwN) as the PRIMARY reference — David looks from screen-left to screen-right, so the opposite profile is never used in 1-07·1-08. Always attach the background picture together so the ruins and lightning behind the sheet do not bleed in.",
+    "sources": {
+      "1-07 v4": "https://drive.google.com/file/d/17jZrvRPceBRhvdtt6UpzDqe6iABcn89P/view",
+      "1-08 v4": "https://drive.google.com/file/d/1ZisP92VV9_KlvSvDLzz9wYlB2t34z2PV/view"
+    },
+    "one08": "1-08 경계선에 전등 여섯 넣기로 승룡님 결정(seq 1043) — 새 배경이 나오면 c3-3 보류 해제, 그 전까지 c3-3 생성 금지 (seq 1044)."
+  },
   "excludedRefs": [
     {
       "id": "david_b_sheet_side",
@@ -183,7 +203,9 @@
     { "ko": "의상 무단 변경", "en": "unapproved outfit change" },
     { "ko": "데이비드 코트 벗기기", "en": "David without his long coat" },
     { "ko": "르네 별 머리핀 위치 변경/반대 옆모습 노출", "en": "Renee's star pin moved / opposite profile shown" },
-    { "ko": "수능 포스터 등 대본 외 소품", "en": "props not in the script (e.g. CSAT poster)" }
+    { "ko": "수능 포스터 등 대본 외 소품", "en": "props not in the script (e.g. CSAT poster)" },
+    { "ko": "데이비드 반대 옆모습(1-07·1-08)", "en": "David's opposite profile from the A-plan sheet — never in 1-07·1-08 (he looks screen-left to screen-right)" },
+    { "ko": "시트 뒤 폐허·번개 따라오기", "en": "the ruins / lightning behind the reference sheet bleeding into the shot" }
   ],
   "pendingBackgrounds": [
     {
@@ -202,7 +224,7 @@
       "id": "1-08-c3-3",
       "name": "1-08 경계선 전등 여섯",
       "status": "미확정",
-      "reason": "승룡님 답 대기"
+      "reason": "승룡님 결정: 전등 여섯 넣기로 함(seq 1043) — 새 배경이 나오면 c3-3 보류 해제, 그 전까지 c3-3 생성 금지"
     }
   ],
   "presets": {
@@ -218,14 +240,17 @@
     "rene": "금발 단발 · 오른쪽 별 머리핀 · 왼쪽 눈 아래 점 · 연보라 긴팔 · 노란 치마 (MVP 범위 밖, 르네 단독 정면 크롭만 사용)"
   },
   "cuts107": {
-    "note": "1-07 v3(seq 1033) 컷별 짧은 지시문 9컷 — 1~2줄, 동작 1개 + 감정·몸 반응 1개. 동작·대사·초는 seq 1025 지시문 그대로이고, v3에서 데이비드 그림만 A안(본편 얼굴 + 짙은 갈색 가죽 뉴스보이 캡)과 본편 스틸 3장·르네 단독 크롭으로 바꿨습니다. '천 캡'·B안 시트 데이비드·통째 다인 시트는 쓰지 않습니다.",
-    "source": "seq 1033 (1-07 v3) + seq 1025 지시문 + seq 1035·1037 데이비드 A안 확정",
+    "note": "1-07 v4(seq 1043·1044, seq 1033 교체) 컷별 짧은 지시문 9컷 — 1~2줄, 동작 1개 + 감정·몸 반응 1개. 동작·대사·초는 seq 1033(= seq 1025) 그대로이고, v4에서 데이비드 참조만 바꿨습니다: 데이비드 혼자 나오는 컷(c2-1·c3-1)은 승룡님이 승인한 A안 새 시트(seq 1035)의 옆모습(1Agro…)을 으뜸 참조로, '반대 옆모습'(1vAvy…)은 1-07·1-08에 쓰지 않습니다(데이비드는 화면 왼쪽에서 오른쪽을 봄). 시트 뒤의 폐허와 번개가 따라오지 않게 배경 그림(분홍 안개 거리)을 꼭 함께 넣습니다. '천 캡'·B안 시트 데이비드·통째 다인 시트는 쓰지 않습니다.",
+    "version": "v4",
+    "source": "seq 1033 (1-07 v3 동작·대사·초) + seq 1025 지시문 + seq 1035·1037 데이비드 A안 확정 + seq 1043·1044 1-07 v4 데이비드 참조",
     "rules": [
       "이안의 발은 화면에 넣지 않는다 (편집본 맨발 vs 정수리 시트 신발).",
       "c3-1 은 로켓을 쥐는 손을 뺀다 (고개를 떨구는 동작과 겹치면 두 동작이 된다).",
       "자리: 데이비드는 화면 왼쪽에서 오른쪽을 보고, 이안은 오른쪽에서 왼쪽을 본다. 끝까지 바꾸지 않는다.",
       "혼자 나오는 컷은 승인 시트에서 한 사람만 잘라 둔 그림을 쓴다 — 다인 시트 통째 투입 금지.",
-      "데이비드는 A안(짙은 갈색 가죽 뉴스보이 캡). B안 시트 데이비드·천 캡 금지."
+      "데이비드는 A안(짙은 갈색 가죽 뉴스보이 캡). B안 시트 데이비드·천 캡 금지.",
+      "1-07 v4 (seq 1043·1044): 데이비드 혼자 나오는 컷은 A안 새 시트 옆모습(1Agro…)을 으뜸으로 넣는다 — 반대 옆모습(1vAvy…)은 1-07·1-08에 쓰지 않는다(데이비드는 왼쪽에서 오른쪽을 봄).",
+      "1-07 v4 (seq 1043·1044): 시트 뒤의 폐허와 번개가 따라오지 않게 배경 그림을 꼭 함께 넣는다."
     ],
     "backgrounds": {
       "alley": {
@@ -297,7 +322,7 @@
           "wav": "1-07-c1-s2-1_DAV.wav",
           "seconds": 2.2
         },
-        "refs": ["david_a_front", "david_a_side", "david_a_side2", "david_film_208", "david_film_redfog", "two_people_film", "ian_side_left"],
+        "refs": ["david_a_front", "david_a_side", "david_film_208", "david_film_redfog", "two_people_film", "ian_side_left"],
         "rules": [],
         "note": null
       },
@@ -365,8 +390,11 @@
           "wav": "1-07-c2-s1_DAV.wav",
           "seconds": 3.5
         },
-        "refs": ["david_a_front", "david_a_side", "david_film_208", "david_film_redfog"],
-        "rules": [],
+        "refs": ["david_a_side", "david_film_208", "david_film_redfog"],
+        "rules": [
+          "1-07 v4: 데이비드 혼자 컷 — A안 새 시트 옆모습(1AgroSFaEwPy29DqfX7ULZ3hwpGFpipwN)을 으뜸 참조로 넣는다. 반대 옆모습(1vAvy…)은 1-07·1-08에 쓰지 않는다.",
+          "1-07 v4: 시트 뒤의 폐허·번개가 따라오지 않게 배경 그림(분홍 안개 거리)을 꼭 함께 넣는다."
+        ],
         "note": null
       },
       {
@@ -433,8 +461,8 @@
           "wav": "1-07-c3-s1_DAV.wav",
           "seconds": 6.2
         },
-        "refs": ["david_a_front", "david_a_side", "david_film_208", "david_film_redfog"],
-        "rules": ["로켓을 쥐는 손은 뺐다 — 고개를 떨구는 동작과 겹치면 두 동작이 된다. (로켓 목걸이는 이 컷에서도 fixed에 넣지 않는다.)"],
+        "refs": ["david_a_side", "david_film_208", "david_film_redfog"],
+        "rules": ["로켓을 쥐는 손은 뺐다 — 고개를 떨구는 동작과 겹치면 두 동작이 된다. (로켓 목걸이는 이 컷에서도 fixed에 넣지 않는다.)", "1-07 v4: 데이비드 혼자 컷 — A안 새 시트 옆모습(1AgroSFaEwPy29DqfX7ULZ3hwpGFpipwN)을 으뜸 참조로 넣는다. 반대 옆모습(1vAvy…)은 1-07·1-08에 쓰지 않는다.", "1-07 v4: 시트 뒤의 폐허·번개가 따라오지 않게 배경 그림(분홍 안개 거리)을 꼭 함께 넣는다."],
         "note": null
       },
       {
