@@ -883,3 +883,77 @@ body.is-capturing #propLabels { display: none !important; }
   .prop-tag { font-size: 10.5px; padding: 2px 6px; max-width: 130px; }
   .quick-prop { font-size: 12.5px; padding: 8px 2px; }
 }
+
+/* ── 4단계: 인물 숨기기 · 24시간 시간대 시계 · 씬별 세트 프리셋 · 렌즈/무빙/삼분할/어니언 스킨/LUT · NND 보내기 ── */
+.vis-chip.is-active {
+  border-color: var(--accent);
+  background: #34192b;
+  color: #ffd3e3;
+  text-decoration: line-through;
+  text-decoration-color: rgba(255, 130, 170, .75);
+}
+.vis-chip[data-vis="both"].is-active { text-decoration: none; }
+.toggle-chip.is-active {
+  border-color: var(--accent-2);
+  background: #33220f;
+  color: #ffe2b0;
+}
+.time-badge { border-color: #6c4a5c; background: #241a26; color: #ffe2b0; font-variant-numeric: tabular-nums; }
+
+.time-slider { max-width: 520px; }
+.time-presets .opt { font-size: 12.5px; padding: 8px 2px; text-align: center; }
+.scene-preset-btn { font-size: 12.5px; padding: 9px 4px; line-height: 1.25; white-space: normal; }
+
+.pad-hide {
+  margin-top: 6px;
+  width: 100%;
+  height: 28px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffe6b3;
+  border-color: #6b5130;
+  background: rgba(42, 32, 20, .92);
+}
+.pad-hide.is-active { color: #fff; background: linear-gradient(180deg, #5c6f9a, #3a4560); border-color: #9db6e8; }
+
+/* 삼분할 구도 가이드선 (편집 화면 전용 — 캡처 중 숨김) */
+.thirds-grid {
+  position: absolute;
+  z-index: 11;
+  pointer-events: none;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.thirds-grid[hidden] { display: none; }
+.thirds-grid .gl {
+  position: absolute;
+  background: rgba(255, 255, 255, .58);
+  box-shadow: 0 0 2px rgba(0, 0, 0, .75);
+}
+.thirds-grid .v { top: 0; bottom: 0; width: 1px; }
+.thirds-grid .v1 { left: 33.333%; }
+.thirds-grid .v2 { left: 66.666%; }
+.thirds-grid .h { left: 0; right: 0; height: 1px; }
+.thirds-grid .h1 { top: 33.333%; }
+.thirds-grid .h2 { top: 66.666%; }
+
+/* 어니언 스킨 (이전 컷 반투명 잔상 — PNG/REC/WebM 캡처 중 숨김) */
+.onion-skin {
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+  border-radius: 10px;
+  object-fit: fill;
+  filter: saturate(.65) contrast(1.05);
+}
+.onion-skin[hidden] { display: none; }
+
+body.is-capturing #thirdsGrid,
+body.is-capturing #onionImg { display: none !important; }
+.nnd-send[hidden] { display: none; }
+.nnd-send { border-color: #6c4a5c; color: #ffd9a6; }
+
+@media (max-width: 520px) {
+  .time-presets .opt { font-size: 11px; padding: 8px 1px; }
+  .scene-preset-btn { font-size: 11.5px; padding: 8px 3px; }
+}

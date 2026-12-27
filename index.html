@@ -35,6 +35,12 @@
     <div id="recBadge" class="rec-badge" hidden aria-live="off"><span class="rec-dot" aria-hidden="true"></span><span id="recBadgeText">REC 0.0s</span></div>
     <div id="toast" role="status" aria-live="polite"></div>
 
+    <!-- 4단계: 어니언 스킨(이전 컷 반투명 잔상) · 삼분할 구도 가이드선 — PNG/REC/WebM 캡처 중 자동 숨김 -->
+    <img id="onionImg" class="onion-skin" alt="" aria-hidden="true" hidden>
+    <div id="thirdsGrid" class="thirds-grid" aria-hidden="true" hidden>
+      <span class="gl v v1"></span><span class="gl v v2"></span><span class="gl h h1"></span><span class="gl h h2"></span>
+    </div>
+
     <!-- 3단계: 캐릭터 클릭 미니 방향키·행동 패드 (PNG/WebM 캡처 중에는 자동 숨김) -->
     <div id="charPad" class="char-pad" hidden aria-label="캐릭터 조작 패드">
       <div class="pad-head">
@@ -60,6 +66,7 @@
           <button class="pad-btn act" data-act="run" type="button">달리기</button>
           <button class="pad-btn act exit" data-act="exit" type="button">퇴장</button>
         </div>
+        <button id="padHide" class="pad-btn pad-hide" data-pad-hide type="button" aria-pressed="false" title="선택한 인물 숨기기 / 보이기">이안 숨기기</button>
       </div>
     </div>
 
@@ -111,6 +118,13 @@
       <button id="btnPrompt2" class="chip accent" type="button">프롬프트 복사</button>
       <button id="btnPlay2" class="chip" type="button" title="키프레임 타임라인 재생">▶ 재생</button>
       <button id="btnRec2" class="chip accent" type="button" title="타임라인 1회 재생을 1280×720 WebM 영상으로 저장">● REC</button>
+      <!-- 4단계: 인물 숨기기 · 구도 가이드/어니언 스킨 · 시간대 시계 배지 -->
+      <button id="chipVisIan" class="chip vis-chip" data-vis="ian" type="button" aria-pressed="false" title="이안 숨기기 / 보이기">👁 이안</button>
+      <button id="chipVisDavid" class="chip vis-chip" data-vis="david" type="button" aria-pressed="false" title="데이비드 숨기기 / 보이기">👁 데이비드</button>
+      <button id="chipBgOnly" class="chip vis-chip" data-vis="both" type="button" aria-pressed="false" title="둘 다 숨기고 배경만 보기">배경만</button>
+      <button id="chipThirds" class="chip toggle-chip" data-toggle="thirds" type="button" aria-pressed="false" title="삼분할 구도 가이드선">⊞ 삼분할</button>
+      <button id="chipOnion" class="chip toggle-chip" data-toggle="onion" type="button" aria-pressed="false" title="어니언 스킨 — 이전 컷 잔상 겹쳐 보기">👻 어니언</button>
+      <button id="timeBadge" class="chip time-badge" type="button" title="24시간 시간대 시계 — 조명·세트 탭 열기">🕒 18:00 노을</button>
     </div>
 
     <div class="dock-head">
@@ -136,6 +150,16 @@
             <button class="seg-btn" data-char="david" type="button">데이비드 DAVID</button>
           </div>
           <button id="btnCharReset" class="btn small" type="button">두 인형 1-07 기본 배치</button>
+        </div>
+
+        <!-- 4단계: 인물 숨기기 / 배경만 보기 토글 -->
+        <div class="group">
+          <div class="group-title">인물 숨기기 · 배경만 보기 <small>숨긴 인물은 무대에서 완전히 사라지고 프롬프트에 자동 반영됩니다 (둘 다 숨기면 empty scene, no people · 한 명만 숨기면 그 인물 제외 안내)</small></div>
+          <div class="row" id="charVisGroup" role="group" aria-label="인물 숨기기">
+            <button class="chip vis-chip" data-vis="ian" type="button" aria-pressed="false">👁 이안</button>
+            <button class="chip vis-chip" data-vis="david" type="button" aria-pressed="false">👁 데이비드</button>
+            <button class="chip vis-chip" data-vis="both" type="button" aria-pressed="false">배경만</button>
+          </div>
         </div>
 
         <div class="group">
@@ -190,6 +214,33 @@
           <button id="btnCamReset" class="btn small" type="button">시점 초기화 (미디엄·정면)</button>
           <span class="hint">무대 빈 곳을 드래그하면 시점 회전, 휠/핀치로 줌. 인형을 직접 끌어 이동할 수도 있어요.</span>
         </div>
+        <!-- 4단계: 블렌더 핵심 TOP 5 — ① 렌즈 화각(mm) · ④ 원버튼 카메라 무빙 · ② 삼분할 구도선 · ③ 어니언 스킨 -->
+        <div class="group">
+          <div class="group-title">렌즈 화각(mm) <small>고르면 실제 3D 화각(fov)과 프롬프트 shot on XXmm lens가 바뀝니다 · 16:9 풀프레임 세로 화각 근사</small></div>
+          <div class="btn-grid cols-4" id="lensGroup" role="group" aria-label="렌즈 화각">
+            <button class="opt" data-lens="24" type="button">24mm 광각</button>
+            <button class="opt" data-lens="35" type="button">35mm 영화 기본</button>
+            <button class="opt" data-lens="50" type="button">50mm 표준</button>
+            <button class="opt" data-lens="85" type="button">85mm 클로즈업</button>
+          </div>
+        </div>
+        <div class="group">
+          <div class="group-title">카메라 무빙 프리셋 <small>누르면 지금 위치 기준으로 3초 동안 부드럽게 이동합니다 (실시간 미리보기)</small></div>
+          <div class="btn-grid cols-4" id="camMoveGroup" role="group" aria-label="원버튼 카메라 무빙 프리셋">
+            <button class="opt" data-cammove="dollyin" type="button">돌리 인</button>
+            <button class="opt" data-cammove="dollyout" type="button">돌리 아웃</button>
+            <button class="opt" data-cammove="track" type="button">옆 트래킹</button>
+            <button class="opt" data-cammove="orbit" type="button">오빗 회전</button>
+          </div>
+        </div>
+        <div class="group">
+          <div class="group-title">구도 가이드 · 어니언 스킨 <small>삼분할 선·이전 컷 잔상은 편집 화면에만 보이고 PNG/REC/WebM 캡처 중에는 자동으로 숩니다 · [어니언 기준 찍기]는 지금 화면을 잔상으로 저장</small></div>
+          <div class="row">
+            <button id="btnThirds" class="chip toggle-chip" data-toggle="thirds" type="button" aria-pressed="false">⊞ 삼분할 구도선</button>
+            <button id="btnOnion" class="chip toggle-chip" data-toggle="onion" type="button" aria-pressed="false">👻 어니언 스킨</button>
+            <button id="btnOnionSnap" class="btn small" type="button">어니언 기준 찍기</button>
+          </div>
+        </div>
       </div>
 
       <!-- 조명·세트 -->
@@ -203,12 +254,43 @@
             <button class="opt" data-light="fluorescent" type="button">④ 이안 방 형광등</button>
           </div>
         </div>
+        <!-- 4단계: 24시간 시간대 시계 다이얼 -->
+        <div class="group time-group">
+          <div class="group-title">24시간 시간대 시계 <small>00~24시 — 해 높이·각도·색온도·환경광·하늘/안개가 실시간으로 부드럽게 바뀝니다 · 프롬프트에 TIME OF DAY 자동 반영</small></div>
+          <label class="slider wide time-slider">
+            <span>시간대 <em id="valTime">18:00 · 노을</em></span>
+            <input id="slTime" type="range" min="0" max="24" step="1" value="18" aria-label="24시간 시간대">
+          </label>
+          <div class="btn-grid cols-5 time-presets" id="timePresetGroup" role="group" aria-label="시간대 프리셋">
+            <button class="opt" data-time="5" type="button">새벽 05:00</button>
+            <button class="opt" data-time="8" type="button">아침 08:00</button>
+            <button class="opt" data-time="13" type="button">낮 13:00</button>
+            <button class="opt" data-time="18" type="button">노을 18:00</button>
+            <button class="opt" data-time="22" type="button">밤 22:00</button>
+          </div>
+        </div>
         <div class="group">
           <div class="group-title">세트장 프리셋</div>
           <div class="btn-grid cols-3" id="setGroup" role="group" aria-label="세트장 프리셋">
             <button class="opt" data-set="alley" type="button">① 분홍 안개 거리 (1-07 기본)</button>
             <button class="opt" data-set="bus" type="button">② 0716 버스 내부</button>
             <button class="opt" data-set="room" type="button">③ 이안의 방 (새벽 방)</button>
+          </div>
+        </div>
+        <!-- 4단계: 대본 기반 씬별 세트 프리셋 팩 (이름표 달린 기본 소품이 한 번에) -->
+        <div class="group">
+          <div class="group-title">대본 씬별 세트 프리셋 <small>이름표 달린 기본 소품이 한 번에 깔립니다 — 1-06 하교 버스 · 1-07 호수 언덕 그네 · 1-08 경계선 전등 6개 · 1-11 르네의 집 · 이안의 방 (새벽)</small></div>
+          <div class="btn-grid cols-3" id="scenePresetGroup" role="group" aria-label="대본 씬별 세트 프리셋"></div>
+          <p class="fine" id="scenePresetInfo">프리셋 선택 없음 — 위 5개 중 하나를 누르면 세트·시간대·색보정·이름표 달린 소품이 한 번에 적용됩니다.</p>
+        </div>
+        <!-- 4단계: ⑤ 분위기 색보정(LUT) 칩 -->
+        <div class="group">
+          <div class="group-title">분위기 색보정(LUT) <small>3D 화면 CSS 필터 + 구도 PNG 저장에도 적용 · 프롬프트 COLOR MOOD 자동 반영 (WebM 녹화에는 미적용)</small></div>
+          <div class="btn-grid cols-4" id="lutGroup" role="group" aria-label="분위기 색보정 LUT">
+            <button class="opt" data-lut="none" type="button">기본</button>
+            <button class="opt" data-lut="cold_dawn" type="button">차가운 새벽(현실)</button>
+            <button class="opt" data-lut="warm_memory" type="button">따뜻한 기억</button>
+            <button class="opt" data-lut="pink_fog" type="button">분홍 안개(잔여세상)</button>
           </div>
         </div>
         <div class="group">
@@ -349,6 +431,7 @@
         <div class="row">
           <button id="btnCopyPrompt" class="btn primary" type="button">프롬프트 복사</button>
           <button id="btnCopyJson" class="btn small" type="button">시작/끝 JSON 복사</button>
+          <button id="btnSendNnd" class="btn small nnd-send" type="button" hidden disabled title="NND iframe 안에서 열렸을 때만 보입니다 — 클릭 시 현재 프롬프트를 NND로 1회 보냅니다">📨 NND로 보내기</button>
           <label class="note-input">
             <span>대사·샷 메모 (선택)</span>
             <input id="shotNote" type="text" maxlength="220" placeholder="예: [9-11s] Close-up. IAN says: &quot;You... again.&quot;">

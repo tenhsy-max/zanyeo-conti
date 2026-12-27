@@ -149,6 +149,47 @@ const LIGHTS = {
   }
 };
 
+/* ── 4단계: 시간대 시계 · 분위기 색보정(LUT) · 렌즈 화각(mm) · 카메라 무빙 프리셋 ── */
+// 24시간 시간대 키 — 해 높이(elev)·방위(az)·색온도(sun)·광량(keyScale)·환경광(ambScale)·하늘/안개 톤(skyTint·skyMix)·노출(expScale)
+const TIME_KEYS = [
+  { h: 0.0, elev: 46, az: 20, sun: 0x7f95d6, keyScale: 0.34, ambScale: 0.52, skyTint: 0x1b2a4a, skyMix: 0.55, expScale: 0.86, rimScale: 0.55 },
+  { h: 4.5, elev: 44, az: 48, sun: 0x8ea2e0, keyScale: 0.36, ambScale: 0.60, skyTint: 0x2a3d66, skyMix: 0.52, expScale: 0.88, rimScale: 0.62 },
+  { h: 5.0, elev: 24, az: 55, sun: 0x9db4f0, keyScale: 0.42, ambScale: 0.68, skyTint: 0x3a5287, skyMix: 0.50, expScale: 0.92, rimScale: 0.70 }, // 새벽 blue hour
+  { h: 7.0, elev: 26, az: 46, sun: 0xffc890, keyScale: 0.78, ambScale: 0.88, skyTint: 0x8a6a7a, skyMix: 0.30, expScale: 0.98, rimScale: 0.85 },
+  { h: 8.0, elev: 34, az: 38, sun: 0xffe2c0, keyScale: 0.90, ambScale: 0.98, skyTint: 0xb7a6a8, skyMix: 0.22, expScale: 1.00, rimScale: 0.90 }, // 아침
+  { h: 13.0, elev: 62, az: -8, sun: 0xfff6e8, keyScale: 1.10, ambScale: 1.08, skyTint: 0xdfe7ef, skyMix: 0.25, expScale: 1.04, rimScale: 0.95 }, // 낮
+  { h: 17.0, elev: 30, az: -42, sun: 0xffd49a, keyScale: 0.95, ambScale: 0.94, skyTint: 0xd6a48e, skyMix: 0.28, expScale: 1.00, rimScale: 0.95 },
+  { h: 18.0, elev: 16, az: -58, sun: 0xffb066, keyScale: 0.88, ambScale: 0.88, skyTint: 0xc9788e, skyMix: 0.26, expScale: 0.98, rimScale: 1.00 }, // 노을 golden hour
+  { h: 19.5, elev: 10, az: -70, sun: 0xff8a7a, keyScale: 0.62, ambScale: 0.72, skyTint: 0x7a3f66, skyMix: 0.42, expScale: 0.94, rimScale: 0.80 },
+  { h: 22.0, elev: 42, az: 22, sun: 0x7f95d6, keyScale: 0.36, ambScale: 0.55, skyTint: 0x1f2c4e, skyMix: 0.55, expScale: 0.88, rimScale: 0.60 }, // 밤
+  { h: 24.0, elev: 46, az: 20, sun: 0x7f95d6, keyScale: 0.34, ambScale: 0.52, skyTint: 0x1b2a4a, skyMix: 0.55, expScale: 0.86, rimScale: 0.55 }
+];
+const TIME_PRESETS = [[5, '새벽 05:00'], [8, '아침 08:00'], [13, '낮 13:00'], [18, '노을 18:00'], [22, '밤 22:00']];
+
+// 분위기 색보정(LUT) — 3D 뷰포트 CSS filter + PNG 저장 캔버스(filter)에 적용, 프롬프트 COLOR MOOD 자동 반영
+const LUTS = {
+  none: { label: '기본', css: '', prompt: 'COLOR MOOD: natural reference colours — no extra colour grade.' },
+  cold_dawn: { label: '차가운 새벽(현실)', css: 'contrast(1.08) saturate(0.76) brightness(0.95) hue-rotate(-10deg)', prompt: 'COLOR MOOD: cold dawn realism — cool desaturated blue-grey grade, lower saturation, slightly lifted contrast.' },
+  warm_memory: { label: '따뜻한 기억', css: 'sepia(0.32) saturate(1.12) contrast(0.94) brightness(1.05) hue-rotate(-8deg)', prompt: 'COLOR MOOD: warm memory — soft golden sepia grade, gentle warmth, low contrast, nostalgic glow.' },
+  pink_fog: { label: '분홍 안개(잔여세상)', css: 'saturate(1.25) contrast(1.06) hue-rotate(-14deg) sepia(0.12)', prompt: 'COLOR MOOD: pink fog (Residual World) — magenta-pink cast, hazy lifted blacks, saturated rose highlights.' }
+};
+
+// 렌즈 화각(mm) — 16:9 풀프레임(36mm 가로 센서 → 세로 20.25mm) 수직 FOV 근사
+const LENSES = {
+  24: { label: '광각', feel: 'wide angle — deep space, strong perspective' },
+  35: { label: '영화 기본', feel: 'cinema standard — natural perspective, 35mm film feel' },
+  50: { label: '표준', feel: 'normal lens — true-to-eye proportions' },
+  85: { label: '클로즈업', feel: 'portrait close-up — compressed background, shallow feel' }
+};
+
+// 원버튼 카메라 무빙 프리셋 — 3초 smoothstep 실시간 이동
+const CAM_MOVES = {
+  dollyin: { label: '돌리 인', dur: 3.0 },
+  dollyout: { label: '돌리 아웃', dur: 3.0 },
+  track: { label: '옆 트래킹', dur: 3.0 },
+  orbit: { label: '오빗 회전', dur: 3.0 }
+};
+
 // 세트 참고 에셋 이름은 canon/fixed-block.json 의 assets 를 그대로 읽는다(하드코딩 없음).
 
 const CAM_PRESETS = {
@@ -200,14 +241,21 @@ const state = {
   set: 'alley',
   light: 'redfog',
   fog: LIGHTS.redfog.fogDefault,
+  timeHour: 18,            // 4단계: 24시간 시간대 시계(기본 18:00 노을 — 1-07 붉은 안개와 맞는 황혼)
+  lut: 'none',             // 4단계: 분위기 색보정(LUT) 키
+  lensMm: null,            // 4단계: 렌즈 화각 칩(24·35·50·85mm) — null이면 프리셋 fov 그대로
+  thirds: false,           // 4단계: 삼분할 구도 가이드선
+  onion: { on: false, dataUrl: '', label: '', from: '', savedAt: 0, opacity: 0.42 },   // 4단계: 어니언 스킨
+  scenePreset: null,       // 4단계: 대본 씬별 세트 프리셋 id
   selected: 'ian',
   cameraPreset: 'medium',
   cameraFocus: 'both',
   cam: { theta: 0, phi: 1.38, radius: 4.2, tx: 0, ty: 1.02, tz: 0, fov: 36 },
   chars: {
     // 3단계: act('stand'|'walk'|'run'|'exit') · opacity(0~1, 퇴장 페이드아웃) · gone(장면 밖)을 함께 가진다
-    ian: { x: 0.9, z: 0.0, ry: -90, headYaw: 0, headPitch: -4, pose: 'standing', act: 'stand', opacity: 1, gone: false },
-    david: { x: -0.9, z: 0.0, ry: 90, headYaw: 0, headPitch: -6, pose: 'blocking', act: 'stand', opacity: 1, gone: false }
+    // 4단계: hidden(인물 숨기기·배경만 보기 토글) — 무대에서 완전히 사라지고 프롬프트에 반영
+    ian: { x: 0.9, z: 0.0, ry: -90, headYaw: 0, headPitch: -4, pose: 'standing', act: 'stand', opacity: 1, gone: false, hidden: false },
+    david: { x: -0.9, z: 0.0, ry: 90, headYaw: 0, headPitch: -6, pose: 'blocking', act: 'stand', opacity: 1, gone: false, hidden: false }
   },
   // 세트(배경)별로 따로 저장되는 배경 이미지와 도형·소품 (상태 #51037-4: 세트와 컷 분리)
   backdrops: {
@@ -236,6 +284,8 @@ let kfSeq = 0;
 const playback = { playing: false, recording: false, t: 0, duration: 0, endAt: 0, rec: null, chunks: [], stream: null, prevDpr: 1, safety: null, lastName: '' };
 const KO_NAME = { ian: '이안', david: '데이비드' };
 const POSE_KO = { standing: '서기', walking: '걷기', blocking: '막아서기', lookback: '뒤돌아보기', sitting: '앉기' };
+const timeCtl = { target: 18, vis: 18 };   // 4단계: 시간대 부드러운 전환(표시용 보간값)
+const camMove = { active: false, kind: '', t0: 0, dur: 3, from: null, to: null };   // 4단계: 원버튼 카메라 무빙
 
 /* ─────────────────────────────────────────────────────────────
    3. 유틸
@@ -1159,6 +1209,97 @@ function buildPropTree() {
   return g;
 }
 
+// 4단계: 대본 씬별 세트 프리셋 전용 소품 — sets:['preset'] 이라 기존 세트별 추천 목록·빠른 소환은 그대로
+function buildPropBusStop() {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.6, 8), PMAT.metal);
+  pole.position.y = 1.3; g.add(pole);
+  addBox(g, 0.72, 0.5, 0.06, PMAT.blue, 0, 2.35, 0);
+  addBox(g, 0.56, 0.16, 0.02, PMAT.white, 0, 2.42, 0.04);
+  addBox(g, 0.4, 0.1, 0.02, PMAT.yellow, 0, 2.22, 0.04);
+  addBox(g, 1.4, 0.07, 0.42, PMAT.wood, 0.1, 0.5, 0.1);
+  [-0.45, 0.65].forEach((x) => addBox(g, 0.06, 0.48, 0.36, PMAT.dark, x, 0.24, 0.1));
+  return g;
+}
+function buildPropSwing() {
+  const g = new THREE.Group();
+  // 언덕 경사 느낌 — 프레임 전체를 살짝 기울인다
+  const f = new THREE.Group(); f.rotation.z = 0.07; f.position.y = 0.16; g.add(f);
+  const post = PMAT.woodDark;
+  [-1.1, 1.1].forEach((x) => {
+    const legA = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 2.5, 8), post);
+    legA.position.set(x, 1.15, 0.32); legA.rotation.x = 0.26; f.add(legA);
+    const legB = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 2.5, 8), post);
+    legB.position.set(x, 1.15, -0.32); legB.rotation.x = -0.26; f.add(legB);
+  });
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.5, 8), post);
+  bar.rotation.z = Math.PI / 2; bar.position.y = 2.3; f.add(bar);
+  [-0.26, 0.26].forEach((x) => {
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.5, 6), PMAT.metal);
+    chain.position.set(x, 1.55, 0); f.add(chain);
+  });
+  addBox(f, 0.66, 0.06, 0.24, std(0x8a3a3a, { roughness: 0.8 }), 0, 0.8, 0);
+  // 작은 언덕 잔디
+  const mound = new THREE.Mesh(new THREE.SphereGeometry(1.25, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), std(0x3f6b46, { roughness: 0.95 }));
+  mound.scale.set(1.25, 0.22, 0.9); mound.position.set(0, 0.02, 0); g.add(mound);
+  return g;
+}
+function buildPropLake() {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0x4f86a8, emissive: 0x2a4f7a, emissiveIntensity: 0.45, roughness: 0.15, metalness: 0.35 });
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(10, 7), mat);
+  plane.rotation.x = -Math.PI / 2; plane.position.y = 0.03; plane.receiveShadow = true; g.add(plane);
+  return g;
+}
+function buildPropBoundaryLine() {
+  const g = new THREE.Group();
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.03, 0.16), new THREE.MeshStandardMaterial({ color: 0xdff6ff, emissive: 0xa8e8ff, emissiveIntensity: 2.2, roughness: 0.4 }));
+  strip.position.y = 0.02; g.add(strip);
+  for (let i = -3; i <= 3; i++) addBox(g, 0.34, 0.035, 0.3, std(0x6fd0c0, { emissive: 0x3fae9a, emissiveIntensity: 1.1, roughness: 0.5 }), i * 0.9, 0.02, 0.28);
+  return g;
+}
+function buildPropGreenLamp() {
+  const g = new THREE.Group();
+  const iron = std(0x1a1f1c, { roughness: 0.5, metalness: 0.5 });
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 2.9, 8), iron);
+  post.position.y = 1.45; g.add(post);
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6), iron);
+  arm.rotation.z = Math.PI / 2; arm.position.set(0.22, 2.85, 0); g.add(arm);
+  const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.34, 0.3), new THREE.MeshStandardMaterial({ color: 0x3fbf6a, emissive: 0x22e070, emissiveIntensity: 1.5, roughness: 0.35 }));
+  lantern.position.set(0.46, 2.68, 0); g.add(lantern);
+  const lanternGlow = new THREE.PointLight(0x38ff88, 5, 4.5, 2);
+  lanternGlow.position.set(0.46, 2.6, 0); g.add(lanternGlow);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.16, 4), iron);
+  cap.position.set(0.46, 2.92, 0); cap.rotation.y = Math.PI / 4; g.add(cap);
+  return g;
+}
+function buildPropHouse() {
+  const g = new THREE.Group();
+  addBox(g, 4.0, 2.9, 3.2, std(0x9b8f84, { roughness: 0.95 }), 0, 1.45, 0);
+  const roofMat = std(0x4a2f2a, { roughness: 0.9 });
+  [-1, 1].forEach((s) => addBox(g, 2.5, 0.12, 3.6, roofMat, s * 0.95, 3.3, 0, 0, 0, -s * 0.55));
+  addBox(g, 0.9, 1.0, 0.06, PMAT.glass, -0.95, 1.7, 1.62);
+  addBox(g, 0.9, 1.0, 0.06, PMAT.glass, 0.95, 1.7, 1.62);
+  addBox(g, 0.8, 1.95, 0.08, PMAT.woodDark, 0, 0.98, 1.62);
+  addBox(g, 4.2, 0.25, 3.4, std(0x6d625a, { roughness: 0.95 }), 0, 0.12, 0);
+  return g;
+}
+function buildPropFence() {
+  const g = new THREE.Group();
+  const m = std(0xd9d4c8, { roughness: 0.9 });
+  for (let i = -3; i <= 3; i++) addBox(g, 0.09, 0.72, 0.05, m, i * 0.24, 0.38, 0);
+  addBox(g, 1.7, 0.07, 0.05, m, 0, 0.55, 0.02);
+  addBox(g, 1.7, 0.07, 0.05, m, 0, 0.25, 0.02);
+  return g;
+}
+function buildPropTag() {
+  // 이름표 전용 보이지 않는 앵커 — 세트에 이미 들어 있는 기본 소품(침대·시계 등)에 이름표만 붙인다
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), new THREE.MeshBasicMaterial({ visible: false }));
+  m.visible = false; m.position.y = 0.03; g.add(m);
+  return g;
+}
+
 const PROP_CATALOG = {
   wall: { label: '벽', sets: ['all'], build: buildPropWall, y: 0 },
   door: { label: '문', sets: ['all'], build: buildPropDoor, y: 0 },
@@ -1177,9 +1318,77 @@ const PROP_CATALOG = {
   bus: { label: '버스', sets: ['quick'], build: buildPropBus, y: 0, spawn: { x: 0, z: -2.6, ry: 0 } },
   extra: { label: '엑스트라', sets: ['quick'], build: buildPropExtra, y: 0, spawn: { x: 1.2, z: 0.4, ry: 180 } },
   bench: { label: '벤치', sets: ['quick'], build: buildPropBench, y: 0, spawn: { x: -1.2, z: 1.0, ry: 0 } },
-  tree: { label: '나무', sets: ['quick'], build: buildPropTree, y: 0, spawn: { x: 1.6, z: -1.4, ry: 0 } }
+  tree: { label: '나무', sets: ['quick'], build: buildPropTree, y: 0, spawn: { x: 1.6, z: -1.4, ry: 0 } },
+  // 4단계: 대본 씬별 세트 프리셋 전용 소품 (sets:['preset'] — 추천 도형 목록/빠른 소환에는 나오지 않음)
+  busstop: { label: '정류장', sets: ['preset'], build: buildPropBusStop, y: 0 },
+  swing: { label: '언덕 그네', sets: ['preset'], build: buildPropSwing, y: 0 },
+  lake: { label: '호수', sets: ['preset'], build: buildPropLake, y: 0 },
+  boundaryline: { label: '경계선 바닥 표시', sets: ['preset'], build: buildPropBoundaryLine, y: 0 },
+  greenlamp: { label: '초록 쇠 전등', sets: ['preset'], build: buildPropGreenLamp, y: 0 },
+  house: { label: '집 건물', sets: ['preset'], build: buildPropHouse, y: 0 },
+  fence: { label: '작은 울타리', sets: ['preset'], build: buildPropFence, y: 0 },
+  tag: { label: '이름표 위치', sets: ['preset'], build: buildPropTag, y: 0 }
 };
 const QUICK_PROPS = [['building', '🏢 건물'], ['bus', '🚌 버스'], ['extra', '🧍 엑스트라'], ['streetlamp', '💡 가로등'], ['bench', '🪑 벤치'], ['tree', '🌳 나무']];
+
+// 4단계: 대본 기반 씬별 세트 프리셋 팩 — 이름표가 미리 달린 기본 소품이 한 번에 깔린다
+const SCENE_PRESETS = [
+  {
+    id: 'bus106', label: '1-06 하교 버스', set: 'bus', light: 'busblue', hour: 18, fog: 0.016, lut: 'pink_fog', cam: 'medium',
+    info: '0716 버스 내부(민트 의자·노란 손잡이·운전대 왼쪽) + 정류장·가로등·분홍 안개 노을 거리 — 1-06-c2 하교 버스',
+    props: [
+      { type: 'tag', label: '0716 버스', note: '민트 의자·노란 손잡이·운전대 왼쪽', x: 0, y: 2.32, z: -4.2 },
+      { type: 'busstop', label: '정류장', note: '하교 버스 타는 곳', x: -2.6, z: -4.8, ry: 18 },
+      { type: 'streetlamp', label: '가로등', note: '노을 진 거리 가로등', x: -3.6, z: -5.8, ry: 15 },
+      { type: 'building', label: '분홍 안개 노을 거리', note: '노을 지는 벽돌집들', x: -5.2, z: -9.2, ry: 12, scale: 1.2 }
+    ]
+  },
+  {
+    id: 'swing107', label: '1-07 호수 언덕 그네', set: 'alley', light: 'redfog', hour: 18, fog: 0.022, lut: 'pink_fog', cam: 'medium',
+    info: '1-07 v4 c4-1·c4-2 기준 — 언덕 경사 그네 프레임 · 호수 평면 · 나무 2개 (승인 배경 그림은 배경·소품 탭에서 첨부)',
+    props: [
+      { type: 'swing', label: '언덕 그네', note: '빈 그네 — 왼쪽 빈 그네만 살짝 흔들림', x: 1.1, y: 0.1, z: -5.4, ry: -8 },
+      { type: 'lake', label: '호수', note: '분홍 안개가 벽 앞에서 멈추고 맑은 호수', x: 6.2, y: -2.0, z: -12.5, scale: 1.5 },
+      { type: 'tree', label: '나무 1', note: '호숫가 나무', x: 2.3, y: 0, z: -7.0, scale: 1.15 },
+      { type: 'tree', label: '나무 2', note: '호숫가 나무', x: -2.2, y: 0, z: -8.4, scale: 1.0 }
+    ]
+  },
+  {
+    id: 'boundary108', label: '1-08 경계선 전등 6개', set: 'alley', light: 'redfog', hour: 22, fog: 0.05, lut: 'none', cam: 'full',
+    info: 'seq 1043 승룡님 결정 반영 — 경계선 바닥 표시 + 초록 쇠 전등 6개 (새 배경이 나오면 c3-3 보류 해제)',
+    props: [
+      { type: 'boundaryline', label: '경계선 바닥 표시', note: '잘린 도로 경계선', x: -0.5, y: 0.01, z: -3.6, scale: 1.15 },
+      { type: 'greenlamp', label: '초록 쇠 전등 1', note: '경계선을 감시하는 전등', x: -2.6, z: -4.9, scale: 1.05 },
+      { type: 'greenlamp', label: '초록 쇠 전등 2', note: '경계선을 감시하는 전등', x: -1.74, z: -5.15, scale: 1.0 },
+      { type: 'greenlamp', label: '초록 쇠 전등 3', note: '경계선을 감시하는 전등', x: -0.88, z: -4.85, scale: 1.05 },
+      { type: 'greenlamp', label: '초록 쇠 전등 4', note: '경계선을 감시하는 전등', x: -0.02, z: -5.1, scale: 1.0 },
+      { type: 'greenlamp', label: '초록 쇠 전등 5', note: '경계선을 감시하는 전등', x: 0.84, z: -4.9, scale: 1.05 },
+      { type: 'greenlamp', label: '초록 쇠 전등 6', note: '경계선을 감시하는 전등', x: 1.7, z: -5.15, scale: 1.0 }
+    ]
+  },
+  {
+    id: 'house111', label: '1-11 르네의 집', set: 'alley', light: 'redfog', hour: 21, fog: 0.035, lut: 'warm_memory', cam: 'full',
+    info: '1-11 르네의 집(기억) — 집 건물 박스 · 창문/현관 · 작은 울타리 · 가로등 (탁한 노란 조명)',
+    props: [
+      { type: 'house', label: '르네의 집', note: '꺼진 소파·반쪽 가족사진·곰팡이 벽지', x: 0.2, z: -6.6, scale: 1.0 },
+      { type: 'window', label: '창문', note: '불 꺼진 창 · 곰팡이 핀 커튼', x: 1.15, y: 1.12, z: -4.95 },
+      { type: 'door', label: '현관', note: '잠긴 현관문', x: 0.2, y: 0, z: -4.94 },
+      { type: 'fence', label: '작은 울타리', note: '앞마당 낮은 울타리', x: 1.35, z: -3.9, ry: 8 },
+      { type: 'streetlamp', label: '가로등', note: '탁한 노란 불빛', x: -1.9, z: -3.4, ry: -15 }
+    ]
+  },
+  {
+    id: 'roomian', label: '이안의 방 (새벽)', set: 'room', light: 'fluorescent', hour: 5, fog: 0.006, lut: 'cold_dawn', cam: 'medium',
+    info: '기존 이안의 방(어두운 새벽 방·회색 이불 침대·주황 디지털시계·머그컵·쌓인 책) 정리 — 이름표 5개',
+    props: [
+      { type: 'tag', label: '회색 이불 침대', note: '왼쪽 침대 · seq 1016 확정', x: -1.95, y: 0.62, z: 0.2 },
+      { type: 'tag', label: '주황 디지털시계', note: '나무 책상 위', x: 1.84, y: 0.88, z: -1.7 },
+      { type: 'tag', label: '머그컵', note: '책상 위 머그컵', x: 1.48, y: 0.89, z: -1.78 },
+      { type: 'tag', label: '쌓인 책', note: '평평하게 3권', x: 1.78, y: 0.95, z: -1.86 },
+      { type: 'tag', label: '새벽 창문', note: '밤하늘 유리창', x: -1.0, y: 2.2, z: -2.16 }
+    ]
+  }
+];
 
 const propsRoot = new THREE.Group();
 scene.add(propsRoot);
@@ -1583,6 +1792,17 @@ function renderPropButtons() {
     wrap.appendChild(b);
   });
 }
+function renderScenePresets() {
+  const wrap = $('#scenePresetGroup'); if (!wrap) return;
+  wrap.innerHTML = '';
+  SCENE_PRESETS.forEach((ps) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'opt scene-preset-btn'; b.dataset.scenePreset = ps.id;
+    b.textContent = ps.label;
+    b.title = `${ps.label} — ${ps.info}`;
+    wrap.appendChild(b);
+  });
+}
 function renderLibraryLists() {
   const sEl = $('#setList'), hEl = $('#shotList');
   if (sEl) {
@@ -1630,21 +1850,173 @@ function clampPhi(phi, ty, radius) {
 function applyLighting(key, opts = {}) {
   state.light = key;
   const L = LIGHTS[key];
-  scene.background.setHex(L.bg);
-  scene.fog.color.setHex(L.fogColor);
+  // 4단계: 24시간 시간대 시계 — 기본 조명 프리셋 위에 해 높이·방위·색온도·환경광·하늘/안개 톤을 입힌다
+  const tm = timeStateAt(opts.time ?? timeCtl.vis);
+  const bg = new THREE.Color(L.bg).lerp(tm.skyTint, tm.skyMix * 0.85);
+  const fogC = new THREE.Color(L.fogColor).lerp(tm.skyTint, tm.skyMix * 0.7);
+  scene.background.copy(bg);
+  scene.fog.color.copy(fogC);
   if (!opts.keepFog) state.fog = L.fogDefault;
   scene.fog.density = state.fog;
-  renderer.toneMappingExposure = L.exposure;
-  hemi.color.setHex(L.hemi.sky); hemi.groundColor.setHex(L.hemi.ground); hemi.intensity = L.hemi.i;
-  keyLight.color.setHex(L.key.c); keyLight.intensity = L.key.i; keyLight.position.set(...L.key.pos);
-  rimLight.color.setHex(L.rim.c); rimLight.intensity = L.rim.i; rimLight.position.set(...L.rim.pos);
-  fillLight.color.setHex(L.fill.c); fillLight.intensity = L.fill.i; fillLight.position.set(...L.fill.pos);
+  renderer.toneMappingExposure = L.exposure * tm.expScale;
+  hemi.color.setHex(L.hemi.sky).lerp(tm.skyTint, 0.5 * tm.skyMix + 0.12);
+  hemi.groundColor.setHex(L.hemi.ground);
+  hemi.intensity = L.hemi.i * tm.ambScale;
+  const d = 5.4;
+  keyLight.color.setHex(L.key.c).lerp(tm.sun, 0.7);
+  keyLight.intensity = L.key.i * tm.keyScale;
+  keyLight.position.set(Math.cos(tm.elev) * Math.sin(tm.az) * d, Math.max(0.6, Math.sin(tm.elev) * d), Math.cos(tm.elev) * Math.cos(tm.az) * d);
+  rimLight.color.setHex(L.rim.c); rimLight.intensity = L.rim.i * tm.rimScale; rimLight.position.set(...L.rim.pos);
+  fillLight.color.setHex(L.fill.c); fillLight.intensity = L.fill.i * tm.ambScale; fillLight.position.set(...L.fill.pos);
   const ud = currentSet().userData;
   (ud.practical || []).forEach((p) => { p.light.intensity = p.base * L.practicalScale; });
   (ud.glows || []).forEach((g) => { g.mat.emissiveIntensity = g.base * (L.glowScale ?? 1); });
   const txt = $('#valFog'); if (txt) txt.textContent = state.fog.toFixed(3);
   const sl = $('#slFog'); if (sl) sl.value = String(state.fog);
 }
+
+function timeStateAt(hour) {
+  const h = ((Number(hour) || 0) % 24 + 24) % 24;
+  let a = TIME_KEYS[0], b = TIME_KEYS[TIME_KEYS.length - 1];
+  for (let i = 0; i < TIME_KEYS.length - 1; i++) {
+    if (h >= TIME_KEYS[i].h && h <= TIME_KEYS[i + 1].h) { a = TIME_KEYS[i]; b = TIME_KEYS[i + 1]; break; }
+  }
+  const span = b.h - a.h;
+  const u = span > 1e-6 ? (h - a.h) / span : 0;
+  return {
+    hour: h,
+    elev: deg(mixNum(a.elev, b.elev, u)),
+    az: deg(mixNum(a.az, b.az, u)),
+    sun: new THREE.Color(a.sun).lerp(new THREE.Color(b.sun), u),
+    skyTint: new THREE.Color(a.skyTint).lerp(new THREE.Color(b.skyTint), u),
+    keyScale: mixNum(a.keyScale, b.keyScale, u),
+    ambScale: mixNum(a.ambScale, b.ambScale, u),
+    skyMix: mixNum(a.skyMix, b.skyMix, u),
+    expScale: mixNum(a.expScale, b.expScale, u),
+    rimScale: mixNum(a.rimScale, b.rimScale, u)
+  };
+}
+function timeName(hour) {
+  const h = ((Number(hour) || 0) % 24 + 24) % 24;
+  if (h >= 4.5 && h < 6.5) return 'dawn blue hour';
+  if (h >= 6.5 && h < 9.5) return 'early morning';
+  if (h >= 9.5 && h < 12) return 'late morning';
+  if (h >= 12 && h < 15.5) return 'bright midday';
+  if (h >= 15.5 && h < 17.5) return 'late afternoon';
+  if (h >= 17.5 && h < 19.5) return 'golden hour';
+  if (h >= 19.5 && h < 21) return 'dusk';
+  return 'night';
+}
+function timeNameKo(hour) {
+  const h = ((Number(hour) || 0) % 24 + 24) % 24;
+  if (h >= 4.5 && h < 6.5) return '새벽 블루아워';
+  if (h >= 6.5 && h < 9.5) return '아침';
+  if (h >= 9.5 && h < 12) return '오전';
+  if (h >= 12 && h < 15.5) return '낮';
+  if (h >= 15.5 && h < 17.5) return '늦은 오후';
+  if (h >= 17.5 && h < 19.5) return '노을';
+  if (h >= 19.5 && h < 21) return '황혼';
+  return '밤';
+}
+const TIME_DESC = {
+  'dawn blue hour': 'low cool blue pre-sunrise light, long soft shadows, quiet blue-grey ambience',
+  'early morning': 'soft morning sun from the side, fresh clear air, gentle shadows',
+  'late morning': 'brightening sun climbing overhead, crisp shadows',
+  'bright midday': 'high hard sun overhead, short shadows, clear true colours',
+  'late afternoon': 'angled warm sun, longer shadows, warm highlights',
+  'golden hour': 'low golden sun, long shadows, warm amber rim light, pink-orange haze',
+  'dusk': 'sun just set, deep magenta-orange sky, fading rim light',
+  'night': 'moonlit cool blue night, deep shadows, practical lamps and windows dominate'
+};
+function fmtHour(hour) {
+  const h = Math.round(clamp(Number(hour) || 0, 0, 24));
+  return `${String(h).padStart(2, '0')}:00`;
+}
+function timePrompt() {
+  const h = Math.round(clamp(state.timeHour, 0, 24));
+  const name = timeName(h);
+  return `TIME OF DAY: ${fmtHour(h)} (${name}) — ${TIME_DESC[name] || ''}`;
+}
+function setTimeOfDay(hour, opts = {}) {
+  const n = Number(hour);
+  if (!Number.isFinite(n)) return false;
+  const h = clamp(Math.round(n), 0, 24);
+  state.timeHour = h;
+  timeCtl.target = h;
+  if (opts.immediate) { timeCtl.vis = h; applyLighting(state.light, { keepFog: true }); }
+  syncUI(); refreshPrompt();
+  return true;
+}
+
+/* ── 4단계: 분위기 색보정(LUT) · 렌즈 화각(mm) · 카메라 무빙 ── */
+function applyLut(key) {
+  const k = LUTS[key] ? key : 'none';
+  state.lut = k;
+  canvas.style.filter = LUTS[k].css || '';
+  syncUI(); refreshPrompt();
+  return k;
+}
+function lensFov(mm) {
+  const sensorH = 36 / (16 / 9);   // 풀프레임 36mm 가로 센서를 16:9로 자른 세로 20.25mm
+  return +(2 * Math.atan((sensorH / 2) / Number(mm)) * 180 / Math.PI).toFixed(2);
+}
+function setLens(mm, opts = {}) {
+  if (mm === null || mm === undefined || mm === '') {
+    state.lensMm = null;
+    if (!opts.silent) { syncUI(); refreshPrompt(); }
+    return null;
+  }
+  const n = Number(mm);
+  if (!LENSES[n]) return null;
+  state.lensMm = n;
+  state.cam.fov = lensFov(n);
+  updateCameraFromState();
+  syncUI(); refreshPrompt();
+  if (!opts.silent) toast(`렌즈 ${n}mm (${LENSES[n].label}) — 세로 화각 ${state.cam.fov}° · 프롬프트에 shot on ${n}mm lens`, 2000);
+  return n;
+}
+function lensPrompt() {
+  const mm = state.lensMm;
+  if (!mm || !LENSES[mm]) return '';
+  return `LENS: shot on ${mm}mm lens (${LENSES[mm].label} — ${LENSES[mm].feel}; full-frame equivalent, 16:9 vertical FOV ${state.cam.fov}°).`;
+}
+function lutPrompt() {
+  const L = LUTS[state.lut] || LUTS.none;
+  return L.prompt;
+}
+function startCamMove(kind) {
+  const m = CAM_MOVES[kind];
+  if (!m) return false;
+  if (capturing || takeRec.active) { toast('캡처·녹화 중에는 카메라 무빙을 시작할 수 없어요', 1800); return false; }
+  const c = state.cam;
+  const from = { theta: c.theta, phi: c.phi, radius: c.radius, tx: c.tx, ty: c.ty, tz: c.tz, fov: c.fov };
+  let to;
+  if (kind === 'dollyin') to = { ...from, radius: clamp(from.radius * 0.62, 0.8, 16) };
+  else if (kind === 'dollyout') to = { ...from, radius: clamp(from.radius * 1.55, 0.8, 16) };
+  else if (kind === 'track') {
+    const b = kfCamBasis(from);
+    to = { ...from, tx: from.tx + b.right.x * 1.4, tz: from.tz + b.right.z * 1.4 };
+  } else if (kind === 'orbit') to = { ...from, theta: from.theta + deg(70) };
+  else return false;
+  camMove.from = from; camMove.to = to; camMove.kind = kind; camMove.dur = m.dur; camMove.t0 = performance.now(); camMove.active = true;
+  state.cameraPreset = 'custom';
+  syncUI(); refreshPrompt();
+  toast(`🎥 ${m.label} — ${m.dur}초 동안 부드럽게 이동합니다 (실시간 미리보기)`, 2200);
+  return true;
+}
+function updateCamMove(now) {
+  if (!camMove.active) return;
+  const u = clamp((now - camMove.t0) / 1000 / camMove.dur, 0, 1);
+  const s = smooth01(u);
+  ['theta', 'phi', 'radius', 'tx', 'ty', 'tz', 'fov'].forEach((k) => { state.cam[k] = mixNum(camMove.from[k], camMove.to[k], s); });
+  state.cam.phi = clampPhi(state.cam.phi, state.cam.ty, state.cam.radius);
+  if (u >= 1) {
+    camMove.active = false;
+    syncUI(); refreshPrompt();
+    toast(`✓ ${CAM_MOVES[camMove.kind].label} 완료 — 이 이동을 키프레임으로 쓰려면 [+ 키프레임 추가]`, 2400);
+  }
+}
+function stopCamMove() { camMove.active = false; camMove.from = null; camMove.to = null; }
 
 function showSet(key) {
   state.set = key;
@@ -1673,6 +2045,7 @@ function applySetDefaults(kind) {
 
 function changeSet(key) {
   if (key === state.set) return;
+  state.scenePreset = null;
   showSet(key);
   setSliderRanges();
   // 컷 프리셋이 다른 세트(배경)를 쓰고 있으면 해제한다.
@@ -1685,6 +2058,38 @@ function changeSet(key) {
   state.cam.theta = 0;
   applyCameraPreset('medium', { resetTheta: true });
   syncUI(); refreshPrompt();
+}
+
+/* ── 4단계: 대본 기반 씬별 세트 프리셋 — 이름표 달린 기본 소품이 한 번에 깔린다 ── */
+function presetProps(list) {
+  return (list || []).map((d) => ({
+    id: makePropId(), type: d.type, x: d.x || 0, y: typeof d.y === 'number' ? d.y : (PROP_CATALOG[d.type]?.y || 0), z: d.z || 0,
+    ry: d.ry || 0, scale: d.scale || 1, label: d.label || '', note: d.note || ''
+  }));
+}
+function applyScenePreset(id) {
+  const ps = SCENE_PRESETS.find((p) => p.id === id);
+  if (!ps) return false;
+  state.scenePreset = ps.id;
+  state.cut = null; setCutVisibility(null);
+  showSet(ps.set);
+  setSliderRanges();
+  applyLighting(ps.light || 'redfog', { keepFog: true });
+  if (typeof ps.fog === 'number') { state.fog = ps.fog; scene.fog.density = state.fog; }
+  setTimeOfDay(ps.hour ?? 18, { immediate: true });
+  applyLut(ps.lut || 'none');
+  ['ian', 'david'].forEach((k) => { if (state.chars[k]) state.chars[k].hidden = false; });
+  applySetDefaults();
+  state.selected = 'ian';
+  state.propsBySet[ps.set] = presetProps(ps.props);
+  state.selectedProp = null;
+  rebuildProps(); updateBackdropMesh(); renderPropButtons(); updatePropHelper();
+  stopCamMove();
+  state.cam.theta = 0;
+  applyCameraPreset(ps.cam || 'medium', { resetTheta: true });
+  syncUI(); refreshPrompt();
+  toast(`세트 프리셋 '${ps.label}' — 이름표 달린 소품 ${state.propsBySet[ps.set].length}개 적용`, 2400);
+  return true;
 }
 
 function setPose(kind, pose, snap = false) {
@@ -1777,6 +2182,7 @@ function applyCameraPreset(name, opts = {}) {
   c.phi = clamp(c.phi, lim.min, lim.max);
   c.phi = clampPhi(c.phi, c.ty, c.radius);
   c.radius = clamp(c.radius, 0.7, 16);
+  state.lensMm = null;   // 4단계: 카메라 프리셋을 고르면 렌즈 화각 칩은 자동 해제(fov를 프리셋 값으로)
   state.cameraPreset = name;
   syncUI(); refreshPrompt();
 }
@@ -1838,9 +2244,10 @@ function facingText(f, basis) {
 function gazeText(kind, otherKind, basis) {
   const c = state.chars[kind], o = state.chars[otherKind];
   const g = gazeDir(kind);
+  const otherHidden = !o || !!o.hidden;   // 4단계: 상대를 숨겼으면 '상대를 본다'고 쓰지 않는다
   const toOther = new THREE.Vector3(o.x - c.x, 0, o.z - c.z);
   const gh = new THREE.Vector3(g.x, 0, g.z);
-  if (toOther.lengthSq() > 0.02 && gh.lengthSq() > 0.002) {
+  if (!otherHidden && toOther.lengthSq() > 0.02 && gh.lengthSq() > 0.002) {
     toOther.normalize(); gh.normalize();
     if (gh.dot(toOther) > 0.93) return `looking straight at ${NAME[otherKind]}`;
   }
@@ -1863,6 +2270,17 @@ function gazeText(kind, otherKind, basis) {
 function blockingPrompt(basis) {
   const basis2 = basis || cameraBasis();
   const ic = state.chars.ian, dc = state.chars.david;
+  // 4단계: 인물 숨기기 토글 — 한 명만 보이거나 둘 다 숨김일 때는 그에 맞는 BLOCKING 줄
+  const hI = !!ic.hidden, hD = !!dc.hidden;
+  if (hI && hD) return '';
+  if (hI || hD) {
+    const k = hI ? 'david' : 'ian';
+    const hid = hI ? 'ian' : 'david';
+    const c = state.chars[k];
+    const sRel = (c.x - state.cam.tx) * basis2.right.x + (c.z - state.cam.tz) * basis2.right.z;
+    const sideWord = sRel <= -0.3 ? 'on the LEFT of frame' : sRel >= 0.3 ? 'on the RIGHT of frame' : 'at the CENTER of frame';
+    return `BLOCKING: ${NAME[k]} is the only character in frame — ${NAME[hid]} is hidden (not in this shot, no second figure). ${NAME[k]} stands ${sideWord}.`;
+  }
   const pI = new THREE.Vector3(ic.x, 0, ic.z), pD = new THREE.Vector3(dc.x, 0, dc.z);
   const sI = pI.dot(basis2.right), sD = pD.dot(basis2.right);
   const dist = Math.hypot(ic.x - dc.x, ic.z - dc.z);
@@ -1890,11 +2308,13 @@ function posesPrompt(basis) {
   const parts = [];
   [['ian', 'david'], ['david', 'ian']].forEach(([k, other]) => {
     const c = state.chars[k];
+    if (c.hidden) return;   // 4단계: 숨긴 인물은 POSES & GAZE에서도 제외
     const pose = POSE_TEXT[c.pose] || POSE_TEXT.standing;
     const facing = facingText(bodyForward(k), basis2);
     const gaze = gazeText(k, other, basis2);
     parts.push(`${NAME[k]} is ${pose}, ${facing}; ${gaze}.`);
   });
+  if (!parts.length) return '';
   return 'POSES & GAZE: ' + parts.join(' ');
 }
 
@@ -2044,6 +2464,22 @@ function fixedBlockText() {
   return lines.join('\n');
 }
 
+function scenePresetPrompt() {
+  const ps = SCENE_PRESETS.find((p) => p.id === state.scenePreset);
+  if (!ps) return '';
+  return `SCENE SET (script preset): ${ps.label} — ${ps.info}`;
+}
+function charactersPrompt() {
+  // 4단계: 인물 숨기기 — 둘 다 숨기면 empty scene, no people / 한 명 숨기면 그 인물 제외 안내
+  const hI = !!state.chars.ian.hidden, hD = !!state.chars.david.hidden;
+  if (hI && hD) return 'CHARACTERS: empty scene, no people — background-only composition, no figures in frame. Do not add any person or mannequin.';
+  if (hI || hD) {
+    const k = hI ? 'david' : 'ian', hid = hI ? 'ian' : 'david';
+    return `CHARACTERS: ${NAME[k]} only in frame — ${NAME[hid]} is hidden and excluded from this shot (do not include ${NAME[hid]}).`;
+  }
+  return '';
+}
+
 function buildPrompt() {
   const d = CANON.draft || {};
   const cut = currentCut();
@@ -2058,11 +2494,22 @@ function buildPrompt() {
   if (look) dyn.push(look);
   if (location) dyn.push(location);
   if (light) dyn.push(light);
-  dyn.push(blockingPrompt(basis));
-  dyn.push(posesPrompt(basis));
+  dyn.push(timePrompt());   // 4단계: 24시간 시간대 시계 — TIME OF DAY: HH:00 (dawn blue hour / golden hour / night …)
+  const sceneSet = scenePresetPrompt();
+  if (sceneSet) dyn.push(sceneSet);
+  const chars = charactersPrompt();
+  if (chars) dyn.push(chars);
+  const bothHidden = !!state.chars.ian.hidden && !!state.chars.david.hidden;
+  if (!bothHidden) {
+    dyn.push(blockingPrompt(basis));
+    dyn.push(posesPrompt(basis));
+  }
   const sceneObjects = sceneObjectsPrompt(basis);   // 3단계: 이름표/메모가 달린 도형 → SCENE OBJECTS (labeled) 한 줄
   if (sceneObjects) dyn.push(sceneObjects);
   dyn.push(cameraPrompt());
+  const lensLine = lensPrompt();   // 4단계: 렌즈 화각 칩 → shot on XXmm lens
+  if (lensLine) dyn.push(lensLine);
+  dyn.push(lutPrompt());           // 4단계: 분위기 색보정(LUT) → COLOR MOOD 줄
   const motion = motionPrompt();
   if (motion) dyn.push(motion);
   const takeMotion = takeMotionPrompt();   // 3단계: 촬영본(recordedTake)에서 자동 감지한 동선
@@ -2195,8 +2642,8 @@ function loadShotFields() {
 }
 
 function updateSelRingVisibility() {
-  // 컷 프리셋으로 숨긴 인형이 선택돼 있으면 선택 링도 함께 숨긴다.
-  if (rigs[state.selected]) selRing.visible = !capturing && rigs[state.selected].root.visible;
+  // 컷 프리셋으로 숨긴 인형·4단계 인물 숨기기 토글 상태면 선택 링도 함께 숨긴다.
+  if (rigs[state.selected]) selRing.visible = !capturing && rigs[state.selected].root.visible && !state.chars[state.selected].hidden;
 }
 function setCutVisibility(cut) {
   const who = cut ? (cut.who || []) : null;
@@ -2212,6 +2659,10 @@ function setCutVisibility(cut) {
 function applyCut(id) {
   const cut = id ? (cutList().find((c) => c.id === id) || null) : null;
   state.cut = cut ? cut.id : null;
+  state.scenePreset = null;
+  // 4단계: 컷 프리셋은 출연 인물을 직접 정하므로 인물 숨기기 토글을 해제한다
+  if (state.chars.ian) state.chars.ian.hidden = false;
+  if (state.chars.david) state.chars.david.hidden = false;
   if (!cut) {
     setCutVisibility(null);
     updateSelRingVisibility();
@@ -2769,6 +3220,28 @@ function syncUI() {
   $$('#camGroup .opt').forEach((b) => b.classList.toggle('is-active', b.dataset.cam === state.cameraPreset));
   $$('#lightGroup .opt').forEach((b) => b.classList.toggle('is-active', b.dataset.light === state.light));
   $$('#setGroup .opt').forEach((b) => b.classList.toggle('is-active', b.dataset.set === state.set));
+  // 4단계: 인물 숨기기 · 시간대 시계 · LUT · 렌즈 · 씬 프리셋 · 오버레이 토글 버튼 상태
+  const hI = !!state.chars.ian.hidden, hD = !!state.chars.david.hidden;
+  $$('[data-vis]').forEach((b) => {
+    const v = b.dataset.vis;
+    const on = v === 'both' ? (hI && hD) : (v === 'ian' ? hI : hD);
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const tmSl = $('#slTime'); if (tmSl) tmSl.value = String(state.timeHour);
+  const tmVal = $('#valTime'); if (tmVal) tmVal.textContent = `${fmtHour(state.timeHour)} · ${timeNameKo(state.timeHour)}`;
+  $$('#timePresetGroup [data-time]').forEach((b) => b.classList.toggle('is-active', Number(b.dataset.time) === Math.round(state.timeHour)));
+  const tmBadge = $('#timeBadge'); if (tmBadge) tmBadge.textContent = `🕒 ${fmtHour(state.timeHour)} ${timeNameKo(state.timeHour)}`;
+  $$('#lutGroup [data-lut]').forEach((b) => b.classList.toggle('is-active', b.dataset.lut === state.lut));
+  $$('#lensGroup [data-lens]').forEach((b) => b.classList.toggle('is-active', state.lensMm !== null && Number(b.dataset.lens) === Number(state.lensMm)));
+  $$('#scenePresetGroup [data-scene-preset]').forEach((b) => b.classList.toggle('is-active', b.dataset.scenePreset === state.scenePreset));
+  const spInfo = $('#scenePresetInfo');
+  if (spInfo) {
+    const ps = SCENE_PRESETS.find((p) => p.id === state.scenePreset);
+    spInfo.textContent = ps ? `${ps.label} — ${ps.info}` : '프리셋 선택 없음 — 위 5개 중 하나를 누르면 세트·시간대·색보정·이름표 달린 소품이 한 번에 적용됩니다.';
+  }
+  $$('[data-toggle="thirds"]').forEach((b) => { b.classList.toggle('is-active', !!state.thirds); b.setAttribute('aria-pressed', state.thirds ? 'true' : 'false'); });
+  $$('[data-toggle="onion"]').forEach((b) => { b.classList.toggle('is-active', !!state.onion.on); b.setAttribute('aria-pressed', state.onion.on ? 'true' : 'false'); });
 
   $('#slX').value = String(c.x); $('#valX').textContent = c.x.toFixed(2);
   $('#slZ').value = String(c.z); $('#valZ').textContent = c.z.toFixed(2);
@@ -2807,6 +3280,9 @@ function syncUI() {
       $('#slPS').value = String(p.scale); $('#valPS').textContent = Number(p.scale).toFixed(2);
     }
   }
+  // 고정 문구 등은 그대로 — NND iframe 안에서만 [📨 NND로 보내기] 버튼을 보인다
+  const bn = $('#btnSendNnd');
+  if (bn) { const inFrame = inNndFrame(); bn.hidden = !inFrame; bn.disabled = !inFrame; }
 }
 
 function snapshot() {
@@ -2816,6 +3292,9 @@ function snapshot() {
     set: state.set,
     light: state.light,
     fog: +state.fog.toFixed(4),
+    timeHour: state.timeHour,
+    lut: state.lut,
+    lensMm: state.lensMm,
     cameraPreset: state.cameraPreset,
     cameraFocus: state.cameraFocus,
     cam: {
@@ -2839,6 +3318,9 @@ function restore(snap) {
   applyLighting(state.light, { keepFog: true });
   state.fog = snap.fog;
   scene.fog.density = state.fog;
+  if (typeof snap.timeHour === 'number') setTimeOfDay(snap.timeHour, { immediate: true });
+  if (typeof snap.lut === 'string' && LUTS[snap.lut]) { state.lut = snap.lut; canvas.style.filter = LUTS[state.lut].css || ''; }
+  if (snap.lensMm === null || (typeof snap.lensMm === 'number' && LENSES[snap.lensMm])) state.lensMm = snap.lensMm;
   ['ian', 'david'].forEach((k) => {
     const src = snap.chars[k] || {};
     Object.assign(state.chars[k], src);
@@ -2887,6 +3369,8 @@ function loadSlots() {
 function saveSlot(which) {
   slots[which] = snapshot();
   persistSlots();
+  // 4단계: [시작 저장] 프레임을 어니언 스킨 기준 잔상으로도 찍어 둔다
+  if (which === 'start') captureOnionFrame('시작 저장');
   syncUI();
   toast(`${which === 'start' ? '시작' : '끝'} 구도 저장됨 — ${CAM_PRESETS[slots[which].cameraPreset]?.label || '사용자 시점'} · ${LIGHTS[slots[which].light].short}`, 2000);
 }
@@ -2936,6 +3420,30 @@ function stamp() {
   return `${String(d.getFullYear()).slice(2)}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}`;
 }
 
+// NND iframe 안에서 열렸을 때만 동작하는 [📨 NND로 보내기] — 클릭 시 1회 postMessage(data.zanyeo-conti-prompt). 자동 전송 없음
+function inNndFrame() {
+  try { return window.parent && window.parent !== window; } catch (e) { return false; }
+}
+function currentPromptText() {
+  refreshPrompt();
+  return buildPrompt();
+}
+function sendPromptToNnd() {
+  if (!inNndFrame()) {
+    toast('NND iframe 안에서 열렸을 때만 [📨 NND로 보내기]가 동작합니다 (그 밖에서는 [프롬프트 복사]를 쓰세요)', 2400);
+    return false;
+  }
+  const text = currentPromptText();
+  try {
+    window.parent.postMessage({ type: 'zanyeo-conti-prompt', text }, '*');
+  } catch (e) {
+    toast('NND로 보내지 못했어요: ' + ((e && e.message) || e), 2200);
+    return false;
+  }
+  toast('📨 NND로 프롬프트를 보냈어요 (1회 · 자동 전송 없음)', 2000);
+  return true;
+}
+
 // seq 998-1·4: PNG 저장 순간에는 격자·선택 링·보조 표시(가이드)를 3D 씬에서 숨기고,
 // 화면 폭과 무관하게 1280×720(16:9) 이상으로 다시 렌더링해 저장한 뒤 원래 화면으로 복원한다.
 const PNG_W = 1280, PNG_H = 720;
@@ -2944,6 +3452,80 @@ let capturing = false;
 function setGuidesVisible(v) {
   selRing.visible = v && !!(rigs[state.selected] && rigs[state.selected].root.visible);
   propBox.visible = v && !!getSelectedProp();
+  syncStageOverlays();   // 4단계: 삼분할 선·어니언 스킨도 캡처 중에는 숨김
+}
+
+/* ── 4단계: 삼분할 구도 가이드선 · 어니언 스킨(이전 컷 반투명 잔상) — PNG/REC/WebM 캡처 중 자동 숨김 ── */
+function layoutStageOverlays() {
+  const wrapR = stageWrap.getBoundingClientRect();
+  const cR = canvas.getBoundingClientRect();
+  const box = { left: cR.left - wrapR.left, top: cR.top - wrapR.top, width: cR.width, height: cR.height };
+  ['#thirdsGrid', '#onionImg'].forEach((sel) => {
+    const el = $(sel); if (!el) return;
+    el.style.left = `${box.left.toFixed(1)}px`; el.style.top = `${box.top.toFixed(1)}px`;
+    el.style.width = `${box.width.toFixed(1)}px`; el.style.height = `${box.height.toFixed(1)}px`;
+  });
+}
+function syncStageOverlays() {
+  const grid = $('#thirdsGrid'), onion = $('#onionImg');
+  const live = !capturing && !takeRec.active && !playback.recording;
+  const showGrid = !!state.thirds && live;
+  const showOnion = !!state.onion.on && !!state.onion.dataUrl && live;
+  if (grid) {
+    grid.hidden = !showGrid;
+    grid.classList.toggle('is-on', showGrid);
+    grid.setAttribute('aria-hidden', showGrid ? 'false' : 'true');
+  }
+  if (onion) {
+    onion.hidden = !showOnion;
+    onion.classList.toggle('is-on', showOnion);
+    if (showOnion && onion.getAttribute('src') !== state.onion.dataUrl) onion.src = state.onion.dataUrl;
+    onion.style.opacity = showOnion ? String(state.onion.opacity ?? 0.42) : '';
+  }
+  if (showGrid || showOnion) layoutStageOverlays();
+}
+function toggleThirds(force) {
+  const next = typeof force === 'boolean' ? force : !state.thirds;
+  state.thirds = next;
+  syncStageOverlays(); syncUI();
+  toast(next ? '⊞ 삼분할 구도선 켜짐 — 선은 편집 화면에만 보이고 PNG/REC/WebM 캡처 중에는 숨겨집니다' : '⊞ 삼분할 구도선 꺼짐', 2000);
+  return next;
+}
+function captureOnionFrame(label = '현재 화면') {
+  if (capturing || takeRec.active || playback.recording) return false;
+  capturing = true;
+  setGuidesVisible(false);
+  document.body.classList.add('is-capturing');
+  updateCharPad(); updatePropLabels();
+  renderer.render(scene, camera);
+  let url = '';
+  try {
+    const off = document.createElement('canvas');
+    off.width = 640; off.height = 360;
+    const octx = off.getContext('2d');
+    octx.drawImage(canvas, 0, 0, 640, 360);
+    url = off.toDataURL('image/jpeg', 0.72);
+  } catch (e) { url = ''; }
+  document.body.classList.remove('is-capturing');
+  capturing = false;
+  setGuidesVisible(true);
+  updateCharPad(); updatePropLabels();
+  renderer.render(scene, camera);
+  if (!url) { toast('어니언 스킨 기준 프레임을 저장하지 못했어요', 1800); return false; }
+  state.onion.dataUrl = url;
+  state.onion.label = label;
+  state.onion.from = label;
+  state.onion.savedAt = Date.now();
+  syncStageOverlays(); syncUI();
+  return true;
+}
+function toggleOnion(force) {
+  const next = typeof force === 'boolean' ? force : !state.onion.on;
+  state.onion.on = next;
+  if (next && !state.onion.dataUrl) captureOnionFrame('현재 화면');
+  syncStageOverlays(); syncUI();
+  toast(next ? `👻 어니언 스킨 켜짐 — ${state.onion.label || '기준'} 프레임 잔상 (PNG/REC/WebM 캡처 중 자동 숨김)` : '👻 어니언 스킨 꺼짐', 2000);
+  return next;
 }
 
 function savePng() {
@@ -2985,11 +3567,23 @@ function savePng() {
     setTimeout(() => URL.revokeObjectURL(url), 5000);
     toast(`구도 PNG 저장 (${PNG_W}×${PNG_H}): ${name}`, 2400);
   };
-  if (canvas.toBlob) canvas.toBlob(finish, 'image/png');
+  // 4단계: 분위기 색보정(LUT)이 고른 상태면 PNG 캡처 캔버스에 CSS filter 를 그대로 입혀 저장
+  const lutCss = (LUTS[state.lut] || LUTS.none).css || '';
+  let outCanvas = canvas;
+  if (lutCss) {
+    try {
+      const off = document.createElement('canvas'); off.width = PNG_W; off.height = PNG_H;
+      const octx = off.getContext('2d');
+      octx.filter = lutCss;
+      octx.drawImage(canvas, 0, 0, PNG_W, PNG_H);
+      outCanvas = off;
+    } catch (e) { outCanvas = canvas; }
+  }
+  if (outCanvas.toBlob) outCanvas.toBlob(finish, 'image/png');
   else {
     // 아주 오래된 브라우저 대체 경로 (canvas.toDataURL 은 현재 1280×720 버퍼를 그대로 저장)
     const a = document.createElement('a');
-    a.href = canvas.toDataURL('image/png'); a.download = name;
+    a.href = outCanvas.toDataURL('image/png'); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     restoreView();
     toast(`구도 PNG 저장 (${PNG_W}×${PNG_H}): ${name}`, 2400);
@@ -3033,6 +3627,7 @@ function groundPoint(clientX, clientY) {
 
 function onPointerDown(e) {
   if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+  if (camMove.active) stopCamMove();   // 4단계: 사용자가 직접 조작하면 카메라 무빙 미리보기를 멈춘다
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2) {
@@ -3141,6 +3736,7 @@ canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' &
 
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
+  if (camMove.active) stopCamMove();
   state.cam.radius = clamp(state.cam.radius * Math.exp(e.deltaY * 0.0012), 0.7, 16);
   state.cameraPreset = 'custom';
   syncUI(); refreshPrompt();
@@ -3196,7 +3792,8 @@ const sliderBindings = [
   ['#slRY', (v) => { state.chars[state.selected].ry = v; }],
   ['#slHY', (v) => { state.chars[state.selected].headYaw = v; }],
   ['#slHP', (v) => { state.chars[state.selected].headPitch = v; }],
-  ['#slFog', (v) => { state.fog = clamp(v, 0, 0.12); scene.fog.density = state.fog; }]
+  ['#slFog', (v) => { state.fog = clamp(v, 0, 0.12); scene.fog.density = state.fog; }],
+  ['#slTime', (v) => { state.timeHour = clamp(Math.round(v), 0, 24); timeCtl.target = state.timeHour; }]
 ];
 sliderBindings.forEach(([sel, fn]) => {
   const el = $(sel);
@@ -3218,6 +3815,43 @@ $('#btnCharReset').addEventListener('click', () => {
   syncUI(); refreshPrompt();
   toast('두 인형을 이 세트의 기본 배치로 되돌렸어요');
 });
+
+// ── 4단계: 인물 숨기기 · 시간대 시계 · 씬 프리셋 · LUT · 렌즈 · 카메라 무빙 · 구도 가이드/어니언 스킨 배선 ──
+$$('[data-vis]').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.vis === 'both') toggleBackgroundOnly(); else toggleCharHidden(b.dataset.vis);
+}));
+$('#timePresetGroup').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-time]'); if (!b) return;
+  setTimeOfDay(Number(b.dataset.time));
+  toast(`시간대 ${fmtHour(state.timeHour)} (${timeNameKo(state.timeHour)}) — 해 각도·색온도·하늘/안개가 부드럽게 바뀝니다`, 1800);
+});
+$('#timeBadge').addEventListener('click', () => {
+  activateTab('light', true);
+  const tg = $('.time-group'); if (tg && tg.scrollIntoView) tg.scrollIntoView({ block: 'nearest' });
+});
+$('#scenePresetGroup').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-scene-preset]'); if (!b) return;
+  applyScenePreset(b.dataset.scenePreset);
+});
+$('#lutGroup').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-lut]'); if (!b) return;
+  applyLut(b.dataset.lut);
+  toast(`분위기 색보정: ${LUTS[state.lut].label}${state.lut !== 'none' ? ' — 3D 화면과 구도 PNG에 적용 (WebM 영상에는 미적용)' : ''}`, 2000);
+});
+$('#lensGroup').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-lens]'); if (!b) return;
+  setLens(Number(b.dataset.lens));
+});
+$('#camMoveGroup').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cammove]'); if (!b) return;
+  startCamMove(b.dataset.cammove);
+});
+$$('[data-toggle="thirds"]').forEach((b) => b.addEventListener('click', () => toggleThirds()));
+$$('[data-toggle="onion"]').forEach((b) => b.addEventListener('click', () => toggleOnion()));
+$('#btnOnionSnap').addEventListener('click', () => {
+  if (captureOnionFrame('지금 화면')) toast(`👻 어니언 스킨 기준 프레임을 지금 화면으로 찍었어요 (${state.onion.label})`, 1800);
+});
+$('#btnSendNnd').addEventListener('click', sendPromptToNnd);
 
 $('#shotNote').addEventListener('input', refreshPrompt);
 FIXED_FIELDS.forEach((k) => {
@@ -3388,6 +4022,7 @@ function ensureCharRuntime(c) {
   if (c.act !== 'stand' && c.act !== 'walk' && c.act !== 'run' && c.act !== 'exit') c.act = 'stand';
   if (typeof c.opacity !== 'number' || !Number.isFinite(c.opacity)) c.opacity = 1;
   if (typeof c.gone !== 'boolean') c.gone = false;
+  if (typeof c.hidden !== 'boolean') c.hidden = false;   // 4단계: 인물 숨기기
 }
 function resetCharRuntime(kind) {
   const c = state.chars[kind];
@@ -3430,8 +4065,35 @@ function syncCharOpacity(kind) {
       });
     }
   }
-  const wantVis = rig.cutAllowed !== false && !c.gone && op > 0.02;
+  const wantVis = rig.cutAllowed !== false && !c.gone && !c.hidden && op > 0.02;   // 4단계: hidden 이면 무대에서 완전히 사라짐
   if (rig.root.visible !== wantVis) rig.root.visible = wantVis;
+}
+
+/* ── 4단계: 인물 숨기기 / 배경만 보기 ── */
+function setCharHidden(kind, hidden, opts = {}) {
+  const c = state.chars[kind];
+  if (!c) return false;
+  ensureCharRuntime(c);
+  c.hidden = !!hidden;
+  syncCharOpacity(kind);
+  updateSelRingVisibility();
+  if (selRing) selRing.visible = !capturing && !!(rigs[state.selected] && rigs[state.selected].root.visible);
+  if (!opts.silent) {
+    syncUI(); refreshPrompt(); updateCharPad();
+    const both = !!state.chars.ian.hidden && !!state.chars.david.hidden;
+    toast(both ? `${KO_NAME[kind]} 숨김 — 배경만 보기 (프롬프트: empty scene, no people)` : `${KO_NAME[kind]} ${c.hidden ? '숨김 — 무대에서 사라짐' : '다시 표시'}`, 1700);
+  }
+  return c.hidden;
+}
+function toggleCharHidden(kind) { return setCharHidden(kind, !state.chars[kind].hidden); }
+function toggleBackgroundOnly() {
+  const both = !!state.chars.ian.hidden && !!state.chars.david.hidden;
+  setCharHidden('ian', !both, { silent: true, keep: true });
+  setCharHidden('david', !both, { silent: true, keep: true });
+  syncUI(); refreshPrompt(); updateCharPad(); updateSelRingVisibility();
+  if (selRing) selRing.visible = !capturing && !!(rigs[state.selected] && rigs[state.selected].root.visible);
+  toast(both ? '두 인물 다시 표시' : '배경만 보기 — 두 인물 숨김 (프롬프트: empty scene, no people)', 1900);
+  return !both;
 }
 
 /* ── 캐릭터 행동(서기·걷기·달리기·퇴장) · 방향키 ── */
@@ -3633,6 +4295,7 @@ function pauseShoot() {
   shoot.blend = null;
   shoot.status = 'paused';
   pushTakeFrame();   // 일시정지 순간 프레임
+  captureOnionFrame('일시정지 직전');   // 4단계: 어니언 스킨 기준 프레임
   updateShootUI();
   toast(`⏸ 일시정지 ${shoot.elapsed.toFixed(1)}s — 카메라·인형 위치·행동·조명을 바꾼 뒤 [▶ 이어 찍기] (${shoot.transition === 'smooth' ? '부드럽게 이동 1.2초' : '컷 전환 즉시'})`, 2800);
   return true;
@@ -3997,7 +4660,14 @@ function updateCharPad() {
     b.disabled = b.dataset.act === 'exit' && (c.gone || c.act === 'exit');
     if (b.dataset.act === 'stand') b.textContent = c.gone ? '다시 등장' : '서기';
   });
-  $$('#charPad [data-dpad]').forEach((b) => { b.disabled = !!c.gone; });
+  $$('#charPad [data-dpad]').forEach((b) => { b.disabled = !!c.gone || !!c.hidden; });
+  // 4단계: 방향키 패드 안 [이안 숨기기]/[이안 보이기] 빠른 버튼
+  const ph = $('#padHide');
+  if (ph) {
+    ph.textContent = `${KO_NAME[kind]} ${c.hidden ? '보이기' : '숨기기'}`;
+    ph.classList.toggle('is-active', !!c.hidden);
+    ph.setAttribute('aria-pressed', c.hidden ? 'true' : 'false');
+  }
 }
 function openCharPad(kind) {
   padState.open = true;
@@ -4051,6 +4721,8 @@ $('#btnTakeMotionCopy').addEventListener('click', copyTakeMotion);
 $('#btnTakeNew').addEventListener('click', newTake);
 $('#padClose').addEventListener('click', closeCharPad);
 $('#charPad').addEventListener('pointerdown', (e) => {
+  const hb = e.target.closest('[data-pad-hide]');
+  if (hb) { e.preventDefault(); toggleCharHidden(state.selected); return; }
   const btn = e.target.closest('[data-dpad],[data-act]');
   if (!btn) return;
   e.preventDefault();
@@ -4133,6 +4805,15 @@ function tick(now) {
     updatePlayUI();
   }
 
+  // 4단계: 카메라 무빙 프리셋(3초 실시간) · 24시간 시간대 조명 부드러운 전환
+  updateCamMove(now);
+  if (Math.abs(timeCtl.vis - timeCtl.target) > 0.002) {
+    const kt = 1 - Math.exp(-7 * dt);
+    timeCtl.vis += (timeCtl.target - timeCtl.vis) * kt;
+    if (Math.abs(timeCtl.vis - timeCtl.target) <= 0.004) timeCtl.vis = timeCtl.target;
+    applyLighting(state.light, { keepFog: true });
+  }
+
   // 3단계: 쉬운 촬영(샘플링·보간·다시보기·WebM 저장) + 캐릭터 방향키/걷기·달리기/퇴장 동역학
   updateShootTick(now, rawDt);
   updateCharDynamics(rawDt);
@@ -4152,6 +4833,7 @@ function tick(now) {
   updateCameraFromState();
   updatePropLabels();
   updateSwapWarning();
+  syncStageOverlays();
   if (capturing) { updatePropHelper(); }
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
@@ -4169,6 +4851,7 @@ renderCutButtons();
 renderRefRoles();
 renderPendingBackgrounds();
 renderPropButtons();
+renderScenePresets();
 renderLibraryLists();
 rebuildProps();
 showSet(state.set);
@@ -4176,12 +4859,14 @@ applyLighting(state.light);
 setSliderRanges();
 state.cam.theta = 0;
 applyCameraPreset('medium', { resetTheta: true });
+applyLut(state.lut);
 updateBackdropMesh();
 renderKeyframes();
 updatePlayUI();
 ensureCharRuntime(state.chars.ian); ensureCharRuntime(state.chars.david);
 updateShootUI(); updateTakeSummary(); updateCharPad();
 resizeStage();
+syncStageOverlays();
 syncUI();
 refreshPrompt();
 requestAnimationFrame(tick);
@@ -4227,5 +4912,12 @@ window.__studio = {
   effectiveAct, ensureCharRuntime, resetCharRuntime, syncCharOpacity, applyDpadStep, setCharAction, reappearChar, startExit, updateCharDynamics,
   openCharPad, closeCharPad, updateCharPad, updateShootUI, updateTakeSummary, updateShootTick,
   // 3단계 추가: 빠른 소환 프리셋 · 도형 이름표/메모 · 3D 라벨 오버레이 · SCENE OBJECTS 프롬프트
-  QUICK_PROPS, propBounds, updatePropLabels, updatePropEditor, sceneObjectsPrompt, propPositionWord, propLabelText, computePropBounds
+  QUICK_PROPS, propBounds, updatePropLabels, updatePropEditor, sceneObjectsPrompt, propPositionWord, propLabelText, computePropBounds,
+  // 4단계: 인물 숨기기 · 24시간 시간대 시계 · 씬별 세트 프리셋 · 블렌더 핵심 TOP 5(렌즈·삼분할·어니언 스킨·카메라 무빙·LUT) · NND 보내기
+  LUTS, LENSES, CAM_MOVES, SCENE_PRESETS, TIME_KEYS, TIME_PRESETS, timeCtl, camMove,
+  timeStateAt, timeName, timeNameKo, timePrompt, setTimeOfDay, fmtHour,
+  applyLut, lutPrompt, lensFov, setLens, lensPrompt, startCamMove, updateCamMove, stopCamMove,
+  setCharHidden, toggleCharHidden, toggleBackgroundOnly, charactersPrompt, scenePresetPrompt, presetProps, applyScenePreset, renderScenePresets,
+  layoutStageOverlays, syncStageOverlays, toggleThirds, captureOnionFrame, toggleOnion,
+  inNndFrame, currentPromptText, sendPromptToNnd
 };
