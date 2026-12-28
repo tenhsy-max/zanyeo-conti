@@ -9,6 +9,7 @@
 // 역할 라벨 참조 목록·금지 목록·고정 인물 문구, 미확정 배경 표시(seq 1034).
 
 import * as THREE from './vendor/three.module.min.js';
+import { initScanLoader } from './scan-loader.js';
 
 /* ─────────────────────────────────────────────────────────────
    0. 교체 지점: canon/fixed-block.json (고정 문구 슬롯)
@@ -86,6 +87,17 @@ const SETS = {
     defaults: {
       ian: { x: 0.85, z: 0.55, ry: -125, headYaw: 6, headPitch: -2, pose: 'standing' },
       david: { x: -0.8, z: -0.15, ry: 65, headYaw: -4, headPitch: -4, pose: 'standing' }
+    }
+  },
+  // 장소 3D 스캔(scan-loader)이 붙는 촬영 배경 세트 — 범위·기본 배치는 1-07 골목과 같게 둔다
+  customScan: {
+    name: '촬영 배경 (3D 장소 스캔)',
+    short: '촬영 배경',
+    bounds: { x: [-3.0, 2.0], z: [-7.5, 4.6] },
+    phi: { min: 0.32, max: 1.88 },
+    defaults: {
+      ian: { x: 0.9, z: 0.0, ry: -90, headYaw: 0, headPitch: -4, pose: 'standing' },
+      david: { x: -0.9, z: 0.0, ry: 90, headYaw: 0, headPitch: -6, pose: 'blocking' }
     }
   }
 };
@@ -262,9 +274,10 @@ const state = {
   backdrops: {
     alley: { url: '', opacity: 0.6, width: 9, y: 0, z: -9.5, mode: 'back' },
     bus: { url: '', opacity: 0.6, width: 2.3, y: 0, z: -4.15, mode: 'back' },
-    room: { url: '', opacity: 0.6, width: 5.0, y: 0, z: -2.2, mode: 'back' }
+    room: { url: '', opacity: 0.6, width: 5.0, y: 0, z: -2.2, mode: 'back' },
+    customScan: { url: '', opacity: 0.6, width: 9, y: 0, z: -9.5, mode: 'back' }
   },
-  propsBySet: { alley: [], bus: [], room: [] },
+  propsBySet: { alley: [], bus: [], room: [], customScan: [] },
   selectedProp: null,
   cut: null, // 1-07 v3 컷 프리셋 id (null=없음) — seq 1033·1036 조언 2
   // 5단계: 광학 — Rack Focus 초점 대상/강도 · 180° 축 가이드선
@@ -1028,6 +1041,13 @@ function lerpAnim(cur, tgt, k) {
    ───────────────────────────────────────────────────────────── */
 const sets = { alley: buildAlley(), bus: buildBus(), room: buildRoom() };
 Object.entries(sets).forEach(([k, g]) => { g.visible = k === state.set; scene.add(g); });
+// 장소 3D 스캔(scan-loader)이 붙는 촬영 배경 세트 — 다른 세트와 같은 보임/숨김 규칙(showSet)을 따른다
+sets.customScan = new THREE.Group();
+sets.customScan.name = 'customScan';
+sets.customScan.visible = false;
+scene.add(sets.customScan);
+let scanLoader = null;          // scan-loader 컨트롤러 (part1.js가 씬 바를 만든 뒤 초기화)
+let scanMetaRestoring = false;  // restore() 중에는 스캔 로드가 세트를 바꾸지 않게
 const currentSet = () => sets[state.set];
 
 rigs.ian = buildMannequin('ian');
@@ -1666,7 +1686,7 @@ function makeAssetId(prefix) { return prefix + '_' + Date.now().toString(36) + (
 function escapeHtml(t) { return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function fmtTime(ts) { const d = new Date(ts); const p2 = (n) => String(n).padStart(2, '0'); return `${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`; }
 function defaultBackdropFor(setKey) {
-  return { alley: { url: '', opacity: 0.6, width: 9, y: 0, z: -9.5, mode: 'back' }, bus: { url: '', opacity: 0.6, width: 2.3, y: 0, z: -4.15, mode: 'back' }, room: { url: '', opacity: 0.6, width: 5.0, y: 0, z: -2.2, mode: 'back' } }[setKey] || { url: '', opacity: 0.6, width: 8, y: 0, z: -6, mode: 'back' };
+  return { alley: { url: '', opacity: 0.6, width: 9, y: 0, z: -9.5, mode: 'back' }, bus: { url: '', opacity: 0.6, width: 2.3, y: 0, z: -4.15, mode: 'back' }, room: { url: '', opacity: 0.6, width: 5.0, y: 0, z: -2.2, mode: 'back' }, customScan: { url: '', opacity: 0.6, width: 9, y: 0, z: -9.5, mode: 'back' } }[setKey] || { url: '', opacity: 0.6, width: 8, y: 0, z: -6, mode: 'back' };
 }
 function loadLibrary() {
   try { const a = JSON.parse(localStorage.getItem(LIB_SETS_KEY) || '[]'); if (Array.isArray(a)) library.sets = a; } catch (e) { library.sets = []; }
@@ -3330,7 +3350,8 @@ function snapshot() {
     backdrop: { ...curBackdrop() },
     props: curProps().map((p) => ({ ...p })),
     cut: state.cut,
-    shot: { ...shotFields }
+    shot: { ...shotFields },
+    customScanMeta: scanLoader ? scanLoader.getCurrentScanMeta() : null
   };
 }
 
@@ -3378,6 +3399,12 @@ function restore(snap) {
   state.selectedProp = null;
   rebuildProps(); updateBackdropMesh(); renderPropButtons();
   setSliderRanges();
+  // 장소 3D 스캔 배치 복원 — 컷에 저장된 메타(scanId·배치)로 IndexedDB의 .glb를 찾아 다시 올린다
+  if (scanLoader) {
+    scanMetaRestoring = true;
+    Promise.resolve(scanLoader.applyScanMeta(snap.customScanMeta || null))
+      .catch(() => {}).finally(() => { scanMetaRestoring = false; });
+  }
   syncUI(); refreshPrompt();
 }
 
@@ -5711,6 +5738,37 @@ syncStageOverlays();
 syncUI();
 refreshPrompt();
 requestAnimationFrame(tick);
+
+/* ── 장소 3D 촬영·배경 로더(scan-loader.js) 연결 ──
+   part1.js가 씬 바(.scene-tools)를 만들면 그 줄에 '📷 장소 3D 촬영' 버튼을 붙인다.
+   씬 바가 4.5초 안에 안 나오면 늘 보이는 빠른 단추 줄(.quick-row)에, 거기까지 없으면 화면 우하단에 붙인다. */
+function applyBackdropPreview(dataUrl) {
+  const u = String(dataUrl || '').trim();
+  if (!u.startsWith('data:image/')) return;   // 영상 첫 프레임(임시)만 받는다
+  curBackdrop().url = u;
+  backdropMesh.material.map = null; backdropMesh.material.needsUpdate = true;
+  backdropCache.clear(); updateBackdropMesh(); syncUI(); refreshPrompt();
+}
+function initScanLoaderWhenReady(tries = 0) {
+  const bar = document.querySelector('#sceneBar .scene-tools');
+  if (!bar && tries < 30) { setTimeout(() => initScanLoaderWhenReady(tries + 1), 150); return; }
+  const mount = bar || document.querySelector('#dock .quick-row') || document.body;
+  scanLoader = initScanLoader({
+    THREE,
+    customScanGroup: sets.customScan,
+    onSetCustomScan: (group, info) => {
+      if (scanMetaRestoring) return;
+      if (info && info.hasScan) changeSet('customScan');                 // .glb를 불러오면 촬영 배경 세트로 자동 전환
+      else if (state.set === 'customScan') changeSet('alley');           // 스캔이 지워지면 1-07 골목으로 돌아온다
+    },
+    onBackdropPreview: applyBackdropPreview,
+    onChange: () => syncUI(),
+    getMeta: () => ({ set: state.set, cut: state.cut || null }),
+    triggerButtonParent: mount
+  });
+  if (window.__studio) { window.__studio.scanLoader = scanLoader; window.__studio.applyBackdropPreview = applyBackdropPreview; }
+}
+initScanLoaderWhenReady();
 
 // PWA 서비스 워커 (https 또는 localhost에서만)
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {

@@ -1,5 +1,5 @@
 // 잔여세상 3D 콘티 스튜디오 — 오프라인 캐시용 서비스 워커 (외부 요청 없음)
-const CACHE = 'zanyeo-storyboard-v0.8.0-part1-notes';
+const CACHE = 'zanyeo-storyboard-v0.8.1-scan-loader';
 const ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,10 @@ const ASSETS = [
   './canon/part1-cuts.json',
   './canon/part1-text.json',
   './vendor/three.module.min.js',
+  './scan-loader.js',
+  './scan-loader.css',
+  './vendor/GLTFLoader.js',
+  './vendor/BufferGeometryUtils.js',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
