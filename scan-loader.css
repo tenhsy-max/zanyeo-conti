@@ -187,6 +187,43 @@
   overflow-wrap: anywhere;
 }
 .zscan-help strong { color: var(--zscan-text); font-weight: 700; }
+
+/* ── 1·2·3 초단순 카드 세 줄 ───────────────────────────────── */
+.zscan-step {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.zscan-step .zscan-h3 { margin: 0; }
+.zscan-step .zscan-help { margin: 0; }
+.zscan-step .zscan-btn {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 10px;
+  font-size: 13.5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.zscan-step a.zscan-btn { text-decoration: none; color: var(--zscan-text); }
+.zscan-step a.zscan-btn:hover { color: var(--zscan-text); }
+.zscan-step .zscan-btn.zscan-btn-primary { color: #fff; }
+.zscan-step .zscan-video { margin-top: 0; }
+.zscan-step .zscan-status { margin-top: 0; }
+.zscan-fallback {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.zscan-fallback .zscan-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 4px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.zscan-fallback a.zscan-btn { text-decoration: none; }
+.zscan-colab-hint { margin-top: 0; }
 .zscan-help code {
   padding: 1px 4px;
   border-radius: 5px;
@@ -546,6 +583,8 @@
   .zscan-val { font-size: 11.5px; }
   .zscan-item-actions { width: 100%; justify-content: flex-end; }
   .zscan-trigger { padding: 8px 12px; font-size: 12.5px; }
+  .zscan-fallback { gap: 6px; }
+  .zscan-fallback .zscan-btn { padding: 8px 3px; font-size: 11.5px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

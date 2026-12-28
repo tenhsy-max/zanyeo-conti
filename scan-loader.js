@@ -1,8 +1,10 @@
 // 잔여세상 3D 콘티 스튜디오 — 장소 3D 촬영·복원 배경 독립 모듈 (storyboard/scan-loader.js)
 // 순수 ES Module + 기존 Three.js r170(./vendor/three.module.min.js, MIT)만 사용. 외부 CDN 없음(오프라인/GitHub Pages 호환).
 //
-// 흐름: 폰 영상(.mp4)은 3D 공간이 아니라 첫 장면 그림 미리보기(backdrop)만 바로 배경에 걸림
-//       3D 배경은 LidarForge 3D·Scaniverse 등으로 방을 스캔해 .glb 저장 → 이 모듈에서 .glb/.gltf 파싱 → customScanGroup에 배치
+// 흐름: 1) 영상 찍기/고르기(.mp4) — 첫 장면 그림 미리보기(backdrop) + [📤 드라이브로 바로 보내기](공유 시트)
+//          미지원 브라우저는 [📁 입력 폴더 열기] + [⬇️ 이 영상 저장] 다운로드 폴백
+//       2) 무료 Colab 실행(1탭) — 노트북이 영상을 .glb로 변환
+//       3) 완료 폴더에서 받은 .glb/.gltf를 이 모듈에서 파싱 → customScanGroup에 배치
 //       → 바닥(y=0)·이동·Y회전·스케일 보정 → IndexedDB(zanyeo-conti-scans)에 저장, 컷에는 메타데이터만.
 //
 // 기존 파일(app.js·index.html·style.css·layout.css·part1.js·sw.js·canon/*)은 건드리지 않는다.
@@ -37,6 +39,11 @@ const SCAN_FIELDS = ['x', 'y', 'z', 'rotY', 'scale'];
 const SCAN_EXTENSIONS_GLTF = new Set(['glb', 'gltf']);
 const SCAN_EXTENSIONS_EXTERNAL = new Set(['ply', 'splat']);
 const META_VERSION = 1;
+
+// 1·2·3 초단순 무료 흐름 링크 (전부 무료 · 별도 스캔 앱 0)
+export const SCAN_INPUT_FOLDER_URL = 'https://drive.google.com/drive/folders/1Sk-fqo11uRfUcfZN7E-NYN_NfJ59JDuG';
+export const SCAN_COLAB_URL = 'https://colab.research.google.com/drive/1Bregw-2ZljQYbJddJPTlu9onredIJB1s';
+export const SCAN_DONE_FOLDER_URL = 'https://drive.google.com/drive/folders/1yBYmym2P-1J8u2yi9BmVVPBhgxcyvOtq';
 
 /* ─────────────────────────────────────────────────────────────
    순수 유틸
@@ -108,6 +115,17 @@ function safeCall(fn, ...args) {
   } catch (err) {
     console.warn('[scan-loader] 콜백 호출 오류', err);
     return undefined;
+  }
+}
+
+/** 이 브라우저가 파일 공유 시트(navigator.share + canShare files)로 영상을 넘길 수 있는가 */
+function canShareFile(file) {
+  try {
+    return typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function' &&
+      Boolean(navigator.canShare?.({ files: [file] }));
+  } catch {
+    return false;
   }
 }
 
@@ -359,6 +377,8 @@ export function initScanLoader(options = {}) {
   let persistTimer = null;
   let gltfCtorPromise = null;
   let renderSeq = 0;
+  /** 1단계에서 고른 영상: { file, url, name, size, canShare } | null */
+  let videoPick = null;
 
   /* ── DOM refs ── */
   let triggerEl = null;
@@ -458,6 +478,33 @@ export function initScanLoader(options = {}) {
     if (els.videoInput) els.videoInput.disabled = !!busy;
     if (els.groundBtn) els.groundBtn.disabled = !!busy || !current;
     if (els.resetBtn) els.resetBtn.disabled = !!busy || !current;
+    syncVideoShareUI();
+  }
+
+  function setShareStatus(message, tone = 'info') {
+    if (!els || !els.shareStatus) return;
+    els.shareStatus.textContent = message || '';
+    els.shareStatus.dataset.tone = tone;
+    els.shareStatus.hidden = !message;
+  }
+
+  /** 1단계 공유 버튼·폴백 표시 동기화 — 영상을 고르면 바로 [📤 드라이브로 바로 보내기]가 켜진다 */
+  function syncVideoShareUI() {
+    if (!els) return;
+    const v = videoPick;
+    const busy = Boolean(els.panel && els.panel.classList.contains('is-busy'));
+    if (els.shareBtn) {
+      els.shareBtn.hidden = Boolean(v) && !v.canShare;
+      els.shareBtn.disabled = busy || !v || !v.canShare;
+    }
+    if (els.shareFallback) els.shareFallback.hidden = !(v && !v.canShare);
+  }
+
+  function dropVideoPick() {
+    if (videoPick && videoPick.url) {
+      try { URL.revokeObjectURL(videoPick.url); } catch { /* 이미 풀린 주소 */ }
+    }
+    videoPick = null;
   }
 
   function syncSliders() {
@@ -1176,6 +1223,8 @@ export function initScanLoader(options = {}) {
       els.videoMeta.textContent = '영상 파일이 아니에요. 카메라로 찍은 영상이나 video/* 파일을 골라 주세요.';
       els.videoPreview.hidden = true;
       els.videoHint.textContent = '';
+      setShareStatus('', 'info');
+      syncVideoShareUI();
       return;
     }
     els.videoBox.hidden = false;
@@ -1184,11 +1233,22 @@ export function initScanLoader(options = {}) {
     els.videoPreview.hidden = true;
     els.videoPreview.removeAttribute('src');
     els.videoHint.textContent = '';
+    setShareStatus('', 'info');
 
-    const url = URL.createObjectURL(file);
+    // 영상을 고르면 첫 장면을 읽기를 기다리지 않고 바로 [📤 드라이브로 바로 보내기]를 켠다.
+    dropVideoPick();
+    const pick = {
+      file,
+      url: URL.createObjectURL(file),
+      name: String(file.name || '방 영상.mp4').trim(),
+      size: file.size,
+      canShare: canShareFile(file)
+    };
+    videoPick = pick;
+    syncVideoShareUI();
     try {
-      const info = await readVideoFirstFrame(url);
-      if (disposed || !els) return;
+      const info = await readVideoFirstFrame(pick.url);
+      if (disposed || !els || videoPick !== pick) return;
       const durText = Number.isFinite(info.duration) ? formatDuration(info.duration) : '길이 확인 불가';
       els.videoMeta.textContent = `${durText} · ${info.width}×${info.height} · ${formatMB(file.size)} · ${file.type || 'video'}`;
       if (info.dataUrl) {
@@ -1196,19 +1256,58 @@ export function initScanLoader(options = {}) {
         els.videoPreview.hidden = false;
         safeCall(opts.onBackdropPreview, info.dataUrl, file);
         els.videoHint.textContent =
-          '영상 첫 장면을 배경 미리보기(그림)로 걸었어요. 일반 영상(.mp4)은 3D 공간이 아니라 첫 장면 그림만 들어가요 — 3D 배경은 아래 2) [3D 파일(.glb) 불러오기]에서 .glb를 골라 주세요. 영상 파일은 브라우저에 저장하지 않습니다.';
+          '영상 첫 장면을 배경 미리보기(그림)로 걸었어요. 일반 영상(.mp4)은 3D 공간이 아니라 첫 장면 그림만 들어가요 — 3D 배경은 3단계 [📦 3D 파일(.glb) 불러오기]에서 완료된 .glb를 골라 주세요. 영상 파일은 브라우저에 저장하지 않습니다.';
         emitChange('video-preview');
       } else {
         els.videoHint.textContent =
-          '영상은 선택됐지만 첫 장면을 읽지 못했어요. 일반 영상(.mp4)은 3D 공간이 아니라 첫 장면 그림만 들어가요 — 3D 배경은 아래 2) [3D 파일(.glb) 불러오기]에서 .glb를 골라 주세요.';
+          '영상은 선택됐지만 첫 장면을 읽지 못했어요. 일반 영상(.mp4)은 3D 공간이 아니라 첫 장면 그림만 들어가요 — 3D 배경은 3단계 [📦 3D 파일(.glb) 불러오기]에서 완료된 .glb를 골라 주세요.';
       }
     } catch (err) {
-      if (disposed || !els) return;
+      if (disposed || !els || videoPick !== pick) return;
       els.videoMeta.textContent = `영상 정보를 읽지 못했어요: ${err?.message || err}`;
-      els.videoHint.textContent = '파일은 선택됐지만 영상을 읽지 못했어요 — 3D 배경은 아래 2) [3D 파일(.glb) 불러오기]에서 .glb를 골라 주세요.';
-    } finally {
-      try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+      els.videoHint.textContent = '파일은 선택됐지만 영상을 읽지 못했어요 — 3D 배경은 3단계 [📦 3D 파일(.glb) 불러오기]에서 완료된 .glb를 골라 주세요.';
     }
+  }
+
+  /** 1단계: 네이티브 공유 시트로 영상 넘기기 — 구글 드라이브를 고르면 저장된다(자동 업로드 아님) */
+  async function shareVideo() {
+    const v = videoPick;
+    if (!v) return;
+    if (!v.canShare) {
+      setShareStatus('이 브라우저는 공유 시트를 지원하지 않아요 — [📁 입력 폴더 열기] · [⬇️ 이 영상 저장]을 써 주세요.', 'warn');
+      return;
+    }
+    try {
+      await navigator.share({ files: [v.file], title: v.name });
+      setShareStatus('공유 시트로 넘겼어요 — 구글 드라이브를 고르면 저장돼요.', 'ok');
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        setShareStatus('공유를 취소했어요.', 'info');
+      } else {
+        v.canShare = false;
+        setShareStatus('공유 시트를 열지 못했어요 — 아래 [📁 입력 폴더 열기] · [⬇️ 이 영상 저장]으로 저장해 주세요.', 'warn');
+        syncVideoShareUI();
+      }
+    }
+  }
+
+  /** 1단계 폴백: 고른 영상을 이 기기에 내려받는다(공유 시트 미지원 브라우저) */
+  function saveVideo() {
+    const v = videoPick;
+    if (!v) return;
+    const a = document.createElement('a');
+    a.href = v.url;
+    a.download = v.name;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setShareStatus(`이 영상 저장을 시작했어요 · ${v.name} — [📁 입력 폴더 열기]로 드라이브에 올려 주세요.`, 'info');
+  }
+
+  /** 2단계: 무료 Colab 노트북을 새 탭으로 연다 */
+  function openColab() {
+    window.open(SCAN_COLAB_URL, '_blank', 'noopener');
   }
 
   /* ─────────────────────────────────────────────
@@ -1270,12 +1369,12 @@ export function initScanLoader(options = {}) {
           <button type="button" class="zscan-close" data-zscan-close="1" aria-label="닫기">✕</button>
         </header>
         <div class="zscan-body">
-          <section class="zscan-sec" aria-labelledby="${uid}-h-video">
-            <h3 id="${uid}-h-video" class="zscan-h3">1) 영상 첫 장면 미리보기 (3D 아님)</h3>
-            <p class="zscan-help">폰으로 찍은 일반 영상(<strong>.mp4</strong>)은 3D 공간이 아니라 <strong>첫 장면 그림 미리보기</strong>만 배경에 걸려요. 3D 배경은 아래 2)에서 <strong>.glb</strong> 파일을 불러와 주세요.</p>
+          <section class="zscan-sec zscan-step zscan-step-1" data-step="1" aria-labelledby="${uid}-h-video">
+            <h3 id="${uid}-h-video" class="zscan-h3">1. 영상 찍기 / 고르기 (.mp4)</h3>
+            <p class="zscan-help">폰으로 찍은 일반 영상(<strong>.mp4</strong>)은 3D 공간이 아니라 <strong>첫 장면 그림 미리보기</strong>만 배경에 걸려요. 영상을 고르면 바로 <strong>[📤 드라이브로 바로 보내기]</strong>가 켜져요.</p>
             <label class="zscan-file-btn">
               <input type="file" class="zscan-file-input zscan-video-input" accept="video/*" capture="environment">
-              <span aria-hidden="true">🎥</span><span>영상 첫 장면 미리보기 — 촬영 / 영상 선택</span>
+              <span aria-hidden="true">🎥</span><span>영상 찍기 / 고르기 (.mp4)</span>
             </label>
             <div class="zscan-video" hidden>
               <div class="zscan-video-head"><strong>영상 첫 장면 미리보기</strong><span class="zscan-video-name"></span></div>
@@ -1283,21 +1382,33 @@ export function initScanLoader(options = {}) {
               <div class="zscan-video-meta"></div>
               <p class="zscan-video-hint"></p>
             </div>
+            <button type="button" class="zscan-btn zscan-btn-primary zscan-share" data-zscan-act="share" disabled>📤 드라이브로 바로 보내기</button>
+            <div class="zscan-fallback" hidden>
+              <a class="zscan-btn zscan-folder-in" href="${SCAN_INPUT_FOLDER_URL}" target="_blank" rel="noopener noreferrer">📁 입력 폴더 열기</a>
+              <button type="button" class="zscan-btn zscan-save-video" data-zscan-act="save-video">⬇️ 이 영상 저장</button>
+            </div>
+            <div class="zscan-status zscan-share-status" role="status" aria-live="polite" hidden></div>
           </section>
 
-          <section class="zscan-sec" aria-labelledby="${uid}-h-scan">
-            <h3 id="${uid}-h-scan" class="zscan-h3">2) 3D 파일(.glb) 불러오기 — 바로 3D 배경</h3>
-            <p class="zscan-help"><strong>바로 3D(.glb)로 찍는 법</strong>: ① <strong>LidarForge 3D</strong> 또는 <strong>Scaniverse</strong> 앱으로 방을 스캔해 <strong>.glb</strong> 저장 → ② 아래 <strong>[3D 파일(.glb) 불러오기]</strong>에서 그 .glb 선택. PC·변환 없이 바로 배경 세트에 적용돼요.</p>
-            <p class="zscan-help"><strong>.glb</strong> 1순위 · 내장 텍스처 <strong>.gltf</strong> 가능(외부 .bin/텍스처를 따로 참조하는 .gltf는 .glb로 묶어 주세요). <strong>.ply</strong>·<strong>.splat</strong>은 확장 로더 자리만 준비돼 있어요.</p>
+          <section class="zscan-sec zscan-step zscan-step-2" data-step="2" aria-labelledby="${uid}-h-colab">
+            <h3 id="${uid}-h-colab" class="zscan-h3">2. 무료 Colab 실행 (1탭)</h3>
+            <button type="button" class="zscan-btn zscan-btn-primary zscan-colab" data-zscan-act="colab">☁️ Colab 실행하기</button>
+            <p class="zscan-help zscan-colab-hint">런타임 → 모두 실행 · 무료 T4 GPU · 첫 실행 3~6분</p>
+          </section>
+
+          <section class="zscan-sec zscan-step zscan-step-3" data-step="3" aria-labelledby="${uid}-h-scan">
+            <h3 id="${uid}-h-scan" class="zscan-h3">3. 완료 .glb 불러오기</h3>
+            <a class="zscan-btn zscan-folder-done" href="${SCAN_DONE_FOLDER_URL}" target="_blank" rel="noopener noreferrer">📂 완료 폴더 열기</a>
             <label class="zscan-file-btn zscan-file-btn-scan">
               <input type="file" class="zscan-file-input zscan-scan-input" accept=".glb,.gltf,.ply,.splat">
               <span aria-hidden="true">📦</span><span>3D 파일(.glb) 불러오기</span>
             </label>
-            <div class="zscan-status" role="status" aria-live="polite" hidden></div>
+            <p class="zscan-help"><strong>.glb</strong> 1순위 · 내장 텍스처 <strong>.gltf</strong> 가능(외부 .bin/텍스처를 따로 참조하는 .gltf는 .glb로 묶어 주세요). <strong>.ply</strong>·<strong>.splat</strong>은 확장 로더 자리만 준비돼 있어요.</p>
+            <div class="zscan-status zscan-load-status" role="status" aria-live="polite" hidden></div>
           </section>
 
           <section class="zscan-sec zscan-adjust" aria-labelledby="${uid}-h-adjust" hidden>
-            <h3 id="${uid}-h-adjust" class="zscan-h3">3) 바닥 맞춤 · 위치 · 회전 · 크기</h3>
+            <h3 id="${uid}-h-adjust" class="zscan-h3">바닥 맞춤 · 위치 · 회전 · 크기</h3>
             <div class="zscan-adjust-head">
               <strong class="zscan-cur-name">—</strong>
               <span class="zscan-cur-meta"></span>
@@ -1334,7 +1445,12 @@ export function initScanLoader(options = {}) {
       videoMeta: overlayEl.querySelector('.zscan-video-meta'),
       videoHint: overlayEl.querySelector('.zscan-video-hint'),
       scanInput: overlayEl.querySelector('.zscan-scan-input'),
-      status: overlayEl.querySelector('.zscan-status'),
+      status: overlayEl.querySelector('.zscan-load-status'),
+      shareBtn: overlayEl.querySelector('.zscan-share'),
+      shareFallback: overlayEl.querySelector('.zscan-fallback'),
+      shareStatus: overlayEl.querySelector('.zscan-share-status'),
+      saveVideoBtn: overlayEl.querySelector('.zscan-save-video'),
+      colabBtn: overlayEl.querySelector('.zscan-colab'),
       adjust: overlayEl.querySelector('.zscan-adjust'),
       curName: overlayEl.querySelector('.zscan-cur-name'),
       curMeta: overlayEl.querySelector('.zscan-cur-meta'),
@@ -1364,6 +1480,9 @@ export function initScanLoader(options = {}) {
       const f = els.videoInput.files && els.videoInput.files[0];
       if (f) void handleVideoFile(f);
     });
+    els.shareBtn.addEventListener('click', () => { void shareVideo(); });
+    els.saveVideoBtn.addEventListener('click', () => { saveVideo(); });
+    els.colabBtn.addEventListener('click', () => { openColab(); });
     els.scanInput.addEventListener('change', () => {
       const f = els.scanInput.files && els.scanInput.files[0];
       if (!f) return;
@@ -1412,6 +1531,7 @@ export function initScanLoader(options = {}) {
     triggerEl.setAttribute('aria-expanded', 'true');
     document.body.classList.add('zscan-lock');
     updateAdjustUI();
+    syncVideoShareUI();
     void renderList();
     try { els.panel.focus({ preventScroll: true }); } catch { /* ignore */ }
   }
@@ -1474,6 +1594,7 @@ export function initScanLoader(options = {}) {
     triggerEl = null;
     els = null;
     isOpen = false;
+    dropVideoPick();
     disposeTransformChildren();
     if (transformRoot.parent === scanGroup) scanGroup.remove(transformRoot);
     if (ownsScanGroup && scanGroup.parent) scanGroup.parent.remove(scanGroup);
