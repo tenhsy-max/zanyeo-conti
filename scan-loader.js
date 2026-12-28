@@ -1,8 +1,8 @@
 // 잔여세상 3D 콘티 스튜디오 — 장소 3D 촬영·복원 배경 독립 모듈 (storyboard/scan-loader.js)
 // 순수 ES Module + 기존 Three.js r170(./vendor/three.module.min.js, MIT)만 사용. 외부 CDN 없음(오프라인/GitHub Pages 호환).
 //
-// 흐름: 폰으로 장소 영상 촬영 → (첫 프레임 캡처는 backdrop 미리보기로 즉시 전달)
-//       → 뮤지 PC 무료 복원 도구 → .glb/.gltf 파일을 이 모듈에서 파싱 → customScanGroup에 배치
+// 흐름: 폰 영상(.mp4)은 3D 공간이 아니라 첫 장면 그림 미리보기(backdrop)만 바로 배경에 걸림
+//       3D 배경은 LidarForge 3D·Scaniverse 등으로 방을 스캔해 .glb 저장 → 이 모듈에서 .glb/.gltf 파싱 → customScanGroup에 배치
 //       → 바닥(y=0)·이동·Y회전·스케일 보정 → IndexedDB(zanyeo-conti-scans)에 저장, 컷에는 메타데이터만.
 //
 // 기존 파일(app.js·index.html·style.css·layout.css·part1.js·sw.js·canon/*)은 건드리지 않는다.
@@ -318,7 +318,7 @@ let lastInstance = null;
  * @param {object} [options.THREE]                 앱이 이미 import한 THREE 모듈(없으면 ./vendor/three.module.min.js 사용)
  * @param {object} [options.customScanGroup]       sets.customScan 같은 THREE.Group (없으면 내부 생성)
  * @param {Function} [options.onSetCustomScan]     (scanGroup, { hasScan, meta }) — 스캔 그룹이 준비/변경/비움될 때
- * @param {Function} [options.onBackdropPreview]   (dataUrl, videoFile) — 영상 첫 프레임을 배경 미리보기로 전달
+ * @param {Function} [options.onBackdropPreview]   (dataUrl, videoFile) — 영상 첫 장면을 배경 미리보기로 전달
  * @param {Function} [options.onChange]            ({ type, scan, transform, host }) — 스캔/배치 변화 알림
  * @param {Function} [options.getMeta]             () => 호스트의 현재 컷/세트 메타(예: { set, cut })
  * @param {Element|string} [options.triggerButtonParent]  '📷 장소 3D 촬영' 버튼을 붙일 부모(없으면 화면 우하단 고정)
@@ -884,7 +884,7 @@ export function initScanLoader(options = {}) {
       const custom = externalLoaders.get(ext);
       if (!custom) {
         setStatus(
-          `'.${ext}' 복원 파일은 아직 바로 불러올 수 없어요(준비 중). 지금은 '.glb'(또는 내장 텍스처 .gltf) 파일로 불러와 주세요. ` +
+          `'.${ext}' 3D 파일은 아직 바로 불러올 수 없어요(준비 중). 지금은 '.glb'(또는 내장 텍스처 .gltf) 파일로 불러와 주세요. ` +
           `확장 로더는 registerExternalLoader('${ext}', fn)로 붙일 수 있어요.`,
           'warn'
         );
@@ -1196,16 +1196,16 @@ export function initScanLoader(options = {}) {
         els.videoPreview.hidden = false;
         safeCall(opts.onBackdropPreview, info.dataUrl, file);
         els.videoHint.textContent =
-          '첫 프레임을 배경 미리보기로 걸었어요(복원 전 임시). 이 영상은 뮤지 PC 복원 도구에 넘겨 .glb로 받은 뒤, 아래 2)에서 불러와 주세요. 영상 파일은 브라우저에 저장하지 않습니다.';
+          '영상 첫 장면을 배경 미리보기(그림)로 걸었어요. 일반 영상(.mp4)은 3D 공간이 아니라 첫 장면 그림만 들어가요 — 3D 배경은 아래 2) [3D 파일(.glb) 불러오기]에서 .glb를 골라 주세요. 영상 파일은 브라우저에 저장하지 않습니다.';
         emitChange('video-preview');
       } else {
         els.videoHint.textContent =
-          '영상은 선택됐지만 첫 프레임을 캔버스로 읽지 못했어요. 이 영상은 뮤지 PC 복원 도구에 넘겨 .glb로 받은 뒤, 아래 2)에서 불러와 주세요.';
+          '영상은 선택됐지만 첫 장면을 읽지 못했어요. 일반 영상(.mp4)은 3D 공간이 아니라 첫 장면 그림만 들어가요 — 3D 배경은 아래 2) [3D 파일(.glb) 불러오기]에서 .glb를 골라 주세요.';
       }
     } catch (err) {
       if (disposed || !els) return;
       els.videoMeta.textContent = `영상 정보를 읽지 못했어요: ${err?.message || err}`;
-      els.videoHint.textContent = '그래도 파일은 선택됐어요 — 뮤지 PC 복원 도구에 넘겨 .glb로 받은 뒤 아래 2)에서 불러와 주세요.';
+      els.videoHint.textContent = '파일은 선택됐지만 영상을 읽지 못했어요 — 3D 배경은 아래 2) [3D 파일(.glb) 불러오기]에서 .glb를 골라 주세요.';
     } finally {
       try { URL.revokeObjectURL(url); } catch { /* ignore */ }
     }
@@ -1271,26 +1271,27 @@ export function initScanLoader(options = {}) {
         </header>
         <div class="zscan-body">
           <section class="zscan-sec" aria-labelledby="${uid}-h-video">
-            <h3 id="${uid}-h-video" class="zscan-h3">1) 폰으로 장소 촬영</h3>
-            <p class="zscan-help">장소를 한 바퀴 돌며 10~30초 영상으로 찍어 주세요. 브라우저에서 3D 복원은 무겁기 때문에, 촬영 영상은 뮤지 PC의 무료 복원 도구에 넘겨 <strong>.glb</strong> 파일을 받은 뒤 아래 2)에서 불러옵니다. 복원을 기다리는 동안에는 첫 프레임이 배경 미리보기로 바로 걸립니다.</p>
+            <h3 id="${uid}-h-video" class="zscan-h3">1) 영상 첫 장면 미리보기 (3D 아님)</h3>
+            <p class="zscan-help">폰으로 찍은 일반 영상(<strong>.mp4</strong>)은 3D 공간이 아니라 <strong>첫 장면 그림 미리보기</strong>만 배경에 걸려요. 3D 배경은 아래 2)에서 <strong>.glb</strong> 파일을 불러와 주세요.</p>
             <label class="zscan-file-btn">
               <input type="file" class="zscan-file-input zscan-video-input" accept="video/*" capture="environment">
-              <span aria-hidden="true">🎥</span><span>카메라로 촬영 / 영상 선택</span>
+              <span aria-hidden="true">🎥</span><span>영상 첫 장면 미리보기 — 촬영 / 영상 선택</span>
             </label>
             <div class="zscan-video" hidden>
-              <div class="zscan-video-head"><strong>선택한 영상</strong><span class="zscan-video-name"></span></div>
-              <img class="zscan-video-preview" alt="영상 첫 프레임 미리보기" hidden>
+              <div class="zscan-video-head"><strong>영상 첫 장면 미리보기</strong><span class="zscan-video-name"></span></div>
+              <img class="zscan-video-preview" alt="영상 첫 장면 미리보기" hidden>
               <div class="zscan-video-meta"></div>
               <p class="zscan-video-hint"></p>
             </div>
           </section>
 
           <section class="zscan-sec" aria-labelledby="${uid}-h-scan">
-            <h3 id="${uid}-h-scan" class="zscan-h3">2) 3D 복원 파일 불러오기</h3>
+            <h3 id="${uid}-h-scan" class="zscan-h3">2) 3D 파일(.glb) 불러오기 — 바로 3D 배경</h3>
+            <p class="zscan-help"><strong>바로 3D(.glb)로 찍는 법</strong>: ① <strong>LidarForge 3D</strong> 또는 <strong>Scaniverse</strong> 앱으로 방을 스캔해 <strong>.glb</strong> 저장 → ② 아래 <strong>[3D 파일(.glb) 불러오기]</strong>에서 그 .glb 선택. PC·변환 없이 바로 배경 세트에 적용돼요.</p>
             <p class="zscan-help"><strong>.glb</strong> 1순위 · 내장 텍스처 <strong>.gltf</strong> 가능(외부 .bin/텍스처를 따로 참조하는 .gltf는 .glb로 묶어 주세요). <strong>.ply</strong>·<strong>.splat</strong>은 확장 로더 자리만 준비돼 있어요.</p>
             <label class="zscan-file-btn zscan-file-btn-scan">
               <input type="file" class="zscan-file-input zscan-scan-input" accept=".glb,.gltf,.ply,.splat">
-              <span aria-hidden="true">📦</span><span>3D 복원 파일 불러오기 (.glb)</span>
+              <span aria-hidden="true">📦</span><span>3D 파일(.glb) 불러오기</span>
             </label>
             <div class="zscan-status" role="status" aria-live="polite" hidden></div>
           </section>
