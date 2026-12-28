@@ -22,10 +22,13 @@ const CAST = {   // 키 배율, 피부, 머리, 윗옷, 아래옷
   F: [1.02, 0xd5b094, 0x77777c, 0xc9d6dc, 0xc9d6dc], P: [1.0, 0xeec9ae, 0x8a6234, 0xd9a93a, 0x3c5a86],
   Q: [0.97, 0xecc7ac, 0x3a2622, 0xc8324a, 0xe7b6c4], T: [1.08, 0xdfb798, 0x6b4528, 0xa9c8e0, 0x3a4256],
   V: [1.1, 0xc9a78f, 0x2a211d, 0x23262c, 0x111111], G: [1.0, 0xc9b8ae, 0x6d6a70, 0x77747c, 0x55535c],
-  X: [1.02, 0x16161a, 0x16161a, 0x16161a, 0x16161a], Y: [0.93, 0xe6c4aa, 0x17171c, 0x44464d, 0x1c1d22]
+  X: [1.02, 0x16161a, 0x16161a, 0x16161a, 0x16161a], Y: [0.93, 0xe6c4aa, 0x17171c, 0x44464d, 0x1c1d22],
+  N: [1.0, 0xd9bfae, 0x6d6a70, 0x77747c, 0x55535c]
 };
+const WALKER = { a: [0.98, 0x8a4a3c, 0x2f3440, 0x2a2320], b: [1.05, 0x4d6a86, 0x24262c, 0x15151a], c: [0.94, 0xc9a24a, 0x5b4a3c, 0x4a3024] };   // 걷는 행인 옷 셋: 키, 윗옷, 아래옷, 머리
 function buildPerson(code, pose) {
-  const [k, skin, hair, top, bottom] = CAST[code];
+  let [k, skin, hair, top, bottom] = CAST[code];
+  const w = WALKER[pose]; if (w) [k, top, bottom, hair] = w;
   const g = new THREE.Group(), b = new THREE.Group(); g.add(b);
   const mS = mat(skin), mH = mat(hair), mT = mat(top), mB = mat(bottom);
   const drop = pose === 'sit' ? 0.42 : 0;
@@ -33,23 +36,39 @@ function buildPerson(code, pose) {
   cyl(b, 0.05, 0.06, 0.1, mS, 0, 1.44 - drop, 0);
   const head = ball(b, 0.115, mS, 0, 1.56 - drop, 0); head.scale.set(0.92, 1.12, 1);
   const cap = ball(b, 0.125, mH, 0, 1.59 - drop, -0.022); cap.scale.set(0.98, 1.0, 0.98);
-  mesh(b, new THREE.ConeGeometry(0.02, 0.05, 6), mS, 0, 1.545 - drop, 0.125, Math.PI / 2);
+  if (code !== 'N') mesh(b, new THREE.ConeGeometry(0.02, 0.05, 6), mS, 0, 1.545 - drop, 0.125, Math.PI / 2);   // N = 눈코입이 없는 사람
+  if (code === 'G') { [-0.04, 0.04].forEach((x) => ball(b, 0.014, mat(0x17171c), x, 1.585 - drop, 0.106)); box(b, 0.05, 0.01, 0.01, mat(0x8a4a45), 0, 1.495 - drop, 0.106); }
   [-1, 1].forEach((s) => {
     mesh(b, new THREE.CapsuleGeometry(0.045, 0.5, 4, 8), mT, s * 0.215, 1.08 - drop, 0, 0, 0, s * 0.08);
     if (pose === 'sit') {
       mesh(b, new THREE.CapsuleGeometry(0.075, 0.32, 4, 8), mB, s * 0.1, 0.48, 0.2, Math.PI / 2);
       mesh(b, new THREE.CapsuleGeometry(0.06, 0.32, 4, 8), mB, s * 0.1, 0.24, 0.4);
-    } else mesh(b, new THREE.CapsuleGeometry(0.075, 0.7, 4, 8), mB, s * 0.09, 0.44, 0);
+    } else mesh(b, new THREE.CapsuleGeometry(0.075, 0.7, 4, 8), mB, s * 0.09, 0.44, w ? s * 0.13 : 0, w ? s * -0.32 : 0);
   });
   b.scale.setScalar(k);
   if (pose === 'lie') { b.rotation.x = -Math.PI / 2; b.position.set(0, 0.62, 0.8); }
   return g;
 }
 const reg = (type, label, build) => { if (!S.PROP_CATALOG[type]) S.PROP_CATALOG[type] = { label, sets: ['part1'], build, y: 0 }; };
-const CAST_KO = { R: '르네', M: '마시', B: '마시(16살)', O: '엄마', F: '아빠', P: '필립', Q: '필립 엄마', T: '필립 아빠', V: '버스 기사', G: '지나가는 사람', X: '그림자', Y: '어린 이안' };
-const CAST_EN = { R: 'RENE', M: 'MARSI', B: 'MARSI (16)', O: 'MOTHER', F: 'FATHER', P: 'PHILIP', Q: "PHILIP'S MOTHER", T: "PHILIP'S FATHER", V: 'BUS DRIVER', G: 'PASSERS-BY', X: 'SHADOW FIGURE', Y: 'YOUNG IAN' };
+const CAST_KO = { R: '르네', M: '마시', B: '마시(16살)', O: '엄마', F: '아빠', P: '필립', Q: '필립 엄마', T: '필립 아빠', V: '버스 기사', G: '지나가는 사람', N: '얼굴 없는 사람', X: '그림자', Y: '어린 이안' };
+const CAST_EN = { R: 'RENE', M: 'MARSI', B: 'MARSI (16)', O: 'MOTHER', F: 'FATHER', P: 'PHILIP', Q: "PHILIP'S MOTHER", T: "PHILIP'S FATHER", V: 'BUS DRIVER', G: 'PASSERS-BY', N: 'PASSERS-BY WITH SMOOTH BLANK FACES', X: 'SHADOW FIGURE', Y: 'YOUNG IAN' };
 Object.keys(CAST).forEach((c) => ['stand', 'sit', 'lie'].forEach((p) => reg(`p1_${c}_${p}`, CAST_KO[c], () => buildPerson(c, p))));
 const grp = (fn) => () => { const g = new THREE.Group(); fn(g); return g; };
+['G', 'N'].forEach((c) => Object.keys(WALKER).forEach((w) => reg(`p1_${c}_${w}`, CAST_KO[c], () => buildPerson(c, w))));
+/* 이안에게 붙는 표식 셋: 소품 목록에 있는 동안만 적용되고, 이안을 옮기면 따라간다(그리기 직전에 맞춘다) */
+reg('p1_wornbag', '한쪽 어깨에 멘 가방', grp((g) => { const m = mat(0x262b36); box(g, 0.3, 0.42, 0.17, m, 0.02, -0.42, -0.14); [-0.07, 0.03].forEach((z) => box(g, 0.035, 0.36, 0.02, m, 0, -0.14, z - 0.05, z < 0 ? 0.25 : -0.25)); }));
+reg('p1_rub', '이안: 한 손으로 눈 비비기', grp(() => {}));
+reg('p1_lying', '이안: 눕기', grp(() => {}));
+const at = new THREE.Vector3();
+function dressIan() {
+  const rig = S.rigs.ian, by = {}; S.curProps().forEach((p) => { by[p.type] = p; });
+  rig.root.rotation.order = 'YXZ'; rig.root.rotation.x = by.p1_lying ? -Math.PI / 2 : 0;
+  if (by.p1_lying) rig.root.position.y = by.p1_lying.y;
+  if (by.p1_rub) { rig.shR.rotation.set(-1.5, -0.2, -0.8); rig.elR.rotation.x = -2.1; }
+  rig.root.updateMatrixWorld(true);
+  const bag = by.p1_wornbag && S.propObjects.get(by.p1_wornbag.id); if (!bag) return;
+  bag.visible = rig.root.visible; bag.position.copy(rig.shR.getWorldPosition(at)); bag.position.y += 0.06; bag.rotation.y = rig.root.rotation.y; bag.updateMatrixWorld(true);
+}
 reg('p1_stool', '의자 대역', grp((g) => { box(g, 0.42, 0.05, 0.42, mat(0x6a5647), 0, 0.4, 0); cyl(g, 0.03, 0.05, 0.4, mat(0x33302e), 0, 0.2, 0); }));
 reg('p1_desk', '책상', grp((g) => { box(g, 1.0, 0.04, 0.5, mat(0xa08c70), 0, 0.7, 0); [-0.45, 0.45].forEach((x) => box(g, 0.04, 0.7, 0.45, mat(0x55585c), x, 0.35, 0)); }));
 reg('p1_table', '식탁', grp((g) => { box(g, 2.4, 0.05, 0.8, mat(0x8a5a32), 0, 0.72, 0); [-1.1, 1.1].forEach((x) => box(g, 0.07, 0.72, 0.6, mat(0x5a3a22), x, 0.36, 0)); [-0.6, 0, 0.6].forEach((x) => cyl(g, 0.13, 0.09, 0.03, mat(0xf4f1ea), x, 0.76, 0)); }));
@@ -132,6 +151,16 @@ const STAGES = {
     for (let i = -4; i < 5; i++) { box(g, 3.4, 3.4 + (i & 1), 3, mat([0xc7b39a, 0xa88f7c, 0xb8bcc0][(i + 6) % 3]), i * 4.1, 1.8, -8.2); win(g, i * 4.1, 2, -6.7, 0.9, 0.9, 0xf7e3b2); }
     [-6, 0.6, 7].forEach((x) => cyl(g, 0.05, 0.07, 4.2, mat(0x5b6066), x, 2.1, -1.05));
   },
+  schoolbus(g) {   // 1-06: 앱의 0716 버스를 그대로 쓰되 유리를 투명하게, 오른쪽 창밖에 낮의 인도와 집
+    const glass = mat(0xcfe2ea, { transparent: true, opacity: 0.1, depthWrite: false });
+    S.sets.bus.children.forEach((o) => {
+      const c = o.clone(); if (c.isLight) { c.intensity = 2; c.color.set(0xffffff); } else if (c.material && c.material.emissive && c.material.emissive.getHex() === 0x1c4a9a) c.material = glass;
+      g.add(c);
+    });
+    dome(g, 0x8fb0cc, 0xf0d9bd); ground(g, 0x55575c, 46, -0.5); box(g, 3.2, 0.14, 60, mat(0xb6b0a6), 3.5, -0.42, 0);
+    for (let i = -5; i < 6; i++) { const h = 3.4 + (i & 1); box(g, 3, h, 3.7, mat([0xc7b39a, 0xa88f7c, 0xb8bcc0][(i + 6) % 3]), 7.6, h / 2 - 0.5, i * 4.1); box(g, 0.06, 1, 0.9, glow(0xf7e3b2), 6.08, 1.5, i * 4.1 + 0.8); box(g, 0.06, 1.9, 0.9, mat(0x5a4636), 6.08, 0.45, i * 4.1 - 0.9); }
+    [-7, 0.9, 8].forEach((z) => cyl(g, 0.05, 0.07, 4.2, mat(0x5b6066), 2.15, 1.6, z));
+  },
   classroom(g) {
     room(g, 0xdfe0d6, 0xb08a5e, 8, 7.5); box(g, 4, 1.25, 0.06, mat(0x2f4a40), 0, 1.55, -3.24);
     [-2, 0].forEach((z) => { box(g, 0.04, 1.3, 1.5, glow(0xe8f3fb), -3.92, 1.6, z); });
@@ -160,6 +189,7 @@ const PLACE = {
   flowerhill: ['르네 동산', "RENE'S HILL: a flower meadow at lilac sunset with an old carousel behind.", '승인된 배경 없음'],
   ruin: ['무너진 잔여세상', 'COLLAPSED RESIDUAL WORLD: cracked dry ground, broken walls, a fallen tower, dark red dusk.', '승인된 배경 없음'],
   street: ['동네 길', 'ORDINARY NEIGHBOURHOOD STREET: houses on both sides, quiet road and pavement, realistic daylight.', '승인된 배경 없음'],
+  schoolbus: ['0716 버스 창가', 'INSIDE SCHOOL BUS 0716: mint seats, yellow poles, clear side windows, an ordinary daylight pavement and houses outside.', '0716 버스 내부'],
   classroom: ['교실', 'SCHOOL CLASSROOM: rows of desks, a blackboard, daylight from windows on the left.', '승인된 배경 없음'],
   corridor: ['복도', 'LONG INDOOR CORRIDOR: doors on both sides, ceiling lights, a window at the far end.', '승인된 배경 없음'],
   oldliving: ['르네의 집', "RENE'S OLD LIVING ROOM: worn sofa, stained wallpaper, dark window, dim greenish-yellow light.", '승인된 배경 없음'],
@@ -189,7 +219,7 @@ reg('p1_mark', '파트 1 컷 표식', () => { const g = new THREE.Group(), m = b
 const marker = () => S.curProps().find((p) => String(p.id).startsWith('p1:'));
 const stageNow = () => { const p = S.curProps().find((q) => q.type.startsWith('p1_stage_')); return p ? p.type.slice(9) : null; };
 const activeCut = () => { const m = marker(); return m && !S.state.cut && !S.state.scenePreset ? findCut(m.id.split(':')[1]) : null; };
-S.scene.onBeforeRender = () => { const s = S.sets[S.state.set]; if (s) s.visible = !stageNow(); };   // 간이 무대가 있으면 앱 세트를 숨긴다
+S.scene.onBeforeRender = () => { const s = S.sets[S.state.set]; if (s) s.visible = !stageNow(); dressIan(); };   // 간이 무대가 있으면 앱 세트를 숨긴다
 
 // 간이 무대에서는 앱의 장소·빛 문장(분홍 안개 거리 등)이 틀리므로 잠시 바꾸고, 벗어나면 되돌린다
 let saved = null, keep = null;
@@ -220,11 +250,11 @@ function tidy() {   // 앱은 소품을 세트마다 따로 둔다 → 컷을 �
   });
 }
 function watch() {
-  tidy();
+  tidy(); keepEdit();
   if (syncWords()) S.refreshPrompt();
   if (ui.box) { const b = $('#promptBox'), t = b && b.value, f = t && withCast(t); if (f && f !== t) b.value = f; }
   const n = nowId() || '';
-  if (n !== shown) { shown = n; if (ui.box && n && n.slice(0, 4) !== sceneId) { sceneId = n.slice(0, 4); ui.sel.value = sceneId; renderCuts(); } else renderInfo(); }
+  if (n !== shown) { shown = n; if (ui.box && n && n.slice(0, 4) !== sceneId) { sceneId = n.slice(0, 4); renderCuts(); } else renderInfo(); }
 }
 // 앱은 이안·데이비드만 사람으로 세므로, 르네 같은 대역이 있는 컷의 긴 프롬프트가 '사람 없음'이 되지 않게 그 줄만 고친다
 function withCast(text) {
@@ -252,12 +282,36 @@ function toSnapshot(cut) {   // 숨긴 인형은 제자리 쪽(이안 오른쪽�
     shot: { single_action: t ? t.action : '', emotion_body: t ? t.emotion : '', props: wearText(cut) }
   };
 }
+/* 고친 구도 남기기: 컷을 연 뒤 자리·카메라·소품·빛이 달라지면 이 기기에 컷마다 저장하고, 다시 열면 고친 대로 연다 */
+const EDIT_KEY = 'zanyeo-part1-edits-v1';
+const EDIT_FIELDS = ['set', 'light', 'fog', 'timeHour', 'lut', 'lensMm', 'cameraPreset', 'cam', 'chars', 'backdrop', 'props'];
+let edits = {}, open = null;   // open = { id, mark, was } 지금 여기서 연 컷
+try { edits = JSON.parse(localStorage.getItem(EDIT_KEY)) || {}; } catch (e) { /* 저장 칸이 막혀 있으면 이번에만 쓴다 */ }
+const pick = () => { const n = S.snapshot(); return Object.fromEntries(EDIT_FIELDS.map((k) => [k, n[k]])); };
+const store = () => { try { localStorage.setItem(EDIT_KEY, JSON.stringify(edits)); return true; } catch (e) { return false; } };
+const moving = () => S.capturing || S.playback.playing || S.playback.recording || S.takeRec.active || S.shoot.replaying || ['recording', 'paused'].includes(S.shoot.status) || S.camMove.active;
+const markId = () => (marker() || {}).id || S.state.cut;
+const opened = (id) => { open = { id, mark: markId(), was: JSON.stringify(pick()) }; };
+function keepEdit() {
+  if (!open || moving() || open.id !== nowId() || open.mark !== markId()) return;
+  const now = pick(), j = JSON.stringify(now); if (j === open.was) return;
+  open.was = j; edits[open.id] = now;
+  if (ui.saved) ui.saved.textContent = store() ? '고친 구도 저장됨' : '저장 공간이 모자라 이 화면을 닫으면 사라져요';
+  renderInfo();
+}
+function resetCut() { if (!open || open.id !== nowId()) return; const id = open.id; delete edits[id]; store(); open = null; applyPart1(id); }
 function applyPart1(id) {
-  if (/^1-07-/.test(id)) { if (activeCut()) leave(); S.applyCut(id.slice(5)); watch(); return id; }
+  keepEdit(); open = null;   // 방금 고친 것까지 남기고 다음 컷으로
+  const done = applyCanon(id); if (!done) return done;
+  if (edits[id]) { const m = marker(), e = edits[id]; S.restore({ ...S.snapshot(), ...e, props: e.props.map((p) => (m && /^p1:/.test(p.id) ? { ...p, id: m.id } : p)) }); }
+  opened(id); shown = ''; watch(); return done;
+}
+function applyCanon(id) {
+  if (/^1-07-/.test(id)) { if (activeCut()) leave(); S.applyCut(id.slice(5)); return id; }
   const cut = findCut(id); if (!cut) return null;
   if (!activeCut()) keep = { snap: S.snapshot(), preset: S.state.scenePreset, props: JSON.parse(JSON.stringify(S.state.propsBySet)) };
   S.stopCamMove(); S.state.scenePreset = null;
-  S.restore(toSnapshot(cut)); syncWords(); S.refreshPrompt(); shown = ''; watch();
+  S.restore(toSnapshot(cut)); syncWords(); S.refreshPrompt();
   return cut.id;
 }
 
@@ -291,40 +345,48 @@ function buildPanel() {
   const before = $('.group.cut-preset'); if (!before || ui.box) return;
   const b = ui.box = el('div', 'group cut-preset'); b.id = 'part1Group';
   b.append(el('div', 'group-title', '파트 1 컷 프리셋 (1-06 ~ 1-33)'));
-  const r1 = el('div', 'row'), sel = ui.sel = el('select'); sel.id = 'part1Scene'; sel.setAttribute('aria-label', '파트 1 씬 고르기');
-  sel.style.cssText = 'flex:1 1 180px;min-width:0;max-width:100%;min-height:44px;padding:8px;border-radius:10px;background:#1b1420;color:inherit;border:1px solid #4a3a4c;font:inherit';
-  Object.keys(DATA.scenes).forEach((k) => { const o = el('option', '', `${k}${TEXT.scenes[k] ? ' ' + TEXT.scenes[k].title : ''}`); o.value = k; sel.append(o); });
-  const prev = ui.prev = el('button', 'btn small', '◀ 앞 컷'), next = ui.next = el('button', 'btn small', '다음 컷 ▶');
-  prev.type = next.type = 'button'; r1.append(sel, prev, next);
-  ui.grid = el('div', 'btn-grid cols-5'); ui.grid.id = 'part1Cuts'; ui.grid.setAttribute('role', 'group'); ui.grid.setAttribute('aria-label', '파트 1 컷');
   ui.info = el('p', 'fine'); ui.info.id = 'part1Info'; ui.info.setAttribute('aria-live', 'polite');
-  const r2 = el('div', 'row'), copy = ui.copy = el('button', 'btn small primary', '짧은 지시문 복사'), off = ui.off = el('button', 'btn small', '컷 해제');
-  copy.type = off.type = 'button'; ui.msg = el('span', 'hint'); r2.append(copy, off, ui.msg);
+  const r2 = el('div', 'row'), copy = ui.copy = el('button', 'btn small primary', '짧은 지시문 복사');
+  copy.type = 'button'; ui.msg = el('span', 'hint'); r2.append(copy, ui.msg);
   ui.text = el('textarea'); ui.text.id = 'part1Short'; ui.text.readOnly = true; ui.text.rows = 7; ui.text.setAttribute('aria-label', '짧은 지시문');
   ui.text.style.cssText = 'width:100%;box-sizing:border-box;min-height:170px;padding:10px;border-radius:10px;background:#1b1420;color:#f3e6ee;border:1px solid #4a3a4c;line-height:1.5';
-  b.append(r1, ui.grid, ui.info, ui.text, r2);
+  b.append(ui.info, ui.text, r2);
   before.before(b);
-  sel.onchange = () => { sceneId = sel.value; renderCuts(); };
-  prev.onclick = () => step(-1); next.onclick = () => step(1); off.onclick = () => { if (nowId()) leave(); };
   copy.onclick = async () => {
     const t = ui.text.value; if (!t) return;
     try { await navigator.clipboard.writeText(t); ui.msg.textContent = '복사했어요'; } catch (e) { ui.text.focus(); ui.text.select(); ui.msg.textContent = '글을 골라 두었어요. 길게 눌러 복사하세요'; }
     setTimeout(() => { ui.msg.textContent = ''; }, 2200);
   };
-  renderCuts();
+  buildSceneBar(); renderCuts();
+}
+/* 씬 버튼: 조작 칸 맨 위. 씬을 누르면 그 씬의 첫 컷(세트·인물·소품·빛·카메라)이 바로 놓인다 */
+function buildSceneBar() {
+  const bar = el('section', 'scene-bar'); bar.id = 'sceneBar'; bar.setAttribute('aria-label', '씬 바로 열기');
+  ui.scenes = el('div', 'scene-row'); ui.scenes.setAttribute('role', 'group'); ui.scenes.setAttribute('aria-label', '씬');
+  Object.keys(DATA.scenes).forEach((k) => {
+    const b = el('button', 'scene-btn'), t = TEXT.scenes[k]; b.type = 'button'; b.dataset.scene = k;
+    b.append(el('strong', '', k), el('span', '', t ? t.title : '')); b.onclick = () => applyPart1(idsOf(k)[0]); ui.scenes.append(b);
+  });
+  ui.grid = el('div', 'scene-row'); ui.grid.id = 'part1Cuts'; ui.grid.setAttribute('role', 'group'); ui.grid.setAttribute('aria-label', '이 씬의 컷');
+  const row = el('div', 'scene-tools'), mk = (t, f) => { const b = el('button', 'btn small', t); b.type = 'button'; b.onclick = f; row.append(b); return b; };
+  mk('◀ 앞 컷', () => step(-1)); mk('다음 컷 ▶', () => step(1));
+  let sure = 0;
+  ui.reset = mk('처음 구도로', () => { if (Date.now() - sure > 4000) { sure = Date.now(); ui.saved.textContent = '한 번 더 누르면 고친 구도를 지워요'; return; } sure = 0; resetCut(); ui.saved.textContent = '처음 구도로 돌렸어요'; });
+  ui.off = mk('컷 해제', () => { if (nowId()) { keepEdit(); open = null; leave(); } });
+  ui.saved = el('span', 'hint'); ui.saved.setAttribute('aria-live', 'polite'); row.append(ui.saved);
+  bar.append(ui.scenes, ui.grid, row); $('#dock').prepend(bar);
 }
 const idsOf = (k) => (DATA.scenes[k].delegate ? S.cutList().map((c) => `1-07-${c.id}`) : DATA.scenes[k].cuts.map((c) => c.id));
 const nowId = () => (activeCut() ? activeCut().id : S.state.cut ? `1-07-${S.state.cut}` : null);
 function step(d) {
   const all = Object.keys(DATA.scenes).flatMap(idsOf), i = all.indexOf(nowId());
   const id = i < 0 ? idsOf(sceneId)[0] : all[(i + d + all.length) % all.length];
-  if (id.slice(0, 4) !== sceneId) { sceneId = id.slice(0, 4); ui.sel.value = sceneId; renderCuts(); }
   applyPart1(id);
 }
 function renderCuts() {
   ui.grid.textContent = '';
   idsOf(sceneId).forEach((id) => {
-    const b = el('button', 'opt cut-btn', id.slice(5)); b.type = 'button'; b.dataset.p1 = id; b.setAttribute('aria-label', `${id} 컷`);
+    const b = el('button', 'cut-chip', id.slice(5)); b.type = 'button'; b.dataset.p1 = id;
     b.onclick = () => applyPart1(id); ui.grid.append(b);
   });
   renderInfo();
@@ -332,9 +394,12 @@ function renderCuts() {
 function renderInfo() {
   if (!ui.box) return;
   const id = nowId(), c = activeCut();
-  ui.grid.querySelectorAll('[data-p1]').forEach((b) => { b.classList.toggle('is-active', b.dataset.p1 === id); b.setAttribute('aria-pressed', String(b.dataset.p1 === id)); });
+  const on = (b, yes) => { if (yes && !b.classList.contains('is-active')) b.parentElement.scrollTo({ left: b.offsetLeft - b.parentElement.offsetLeft - 40 }); b.classList.toggle('is-active', yes); b.setAttribute('aria-pressed', String(yes)); };
+  ui.grid.querySelectorAll('[data-p1]').forEach((b) => { on(b, b.dataset.p1 === id); b.classList.toggle('is-edited', !!edits[b.dataset.p1]); b.setAttribute('aria-label', `${b.dataset.p1} 컷${edits[b.dataset.p1] ? ', 고친 구도 있음' : ''}`); });
+  ui.scenes.querySelectorAll('[data-scene]').forEach((b) => on(b, !!id && b.dataset.scene === id.slice(0, 4)));
+  ui.reset.disabled = !(id && edits[id] && open && open.id === id); ui.off.disabled = !id;
   ui.copy.disabled = !c; ui.text.hidden = !c; ui.text.value = c ? shortPrompt(c.id) : '';
-  if (!c) { ui.info.textContent = id ? `${id} · 1-07은 아래 v4 컷 프리셋을 그대로 씁니다.` : '컷을 누르면 콘티의 자리·카메라가 무대에 놓입니다. 해제하면 누르기 전 화면으로 돌아갑니다.'; return; }
+  if (!c) { ui.info.textContent = id ? `${id} · 1-07은 아래 v4 컷 프리셋을 그대로 씁니다.` : '위 씬 버튼이나 컷을 누르면 콘티의 자리·카메라가 무대에 놓입니다. 해제하면 누르기 전 화면으로 돌아갑니다.'; return; }
   const t = textOf(c.id), pl = placeOf(c);
   ui.info.textContent = [
     `${c.id}${t ? ' ' + t.clip : ''} · ${c.sec}초 · ${c.lens}mm · ${pl[0]}`,
@@ -362,5 +427,5 @@ const load = async (u) => { try { const r = await fetch(u); return r.ok ? await 
     const lab = b.textContent; b.textContent = '복사됨'; setTimeout(() => { b.textContent = lab; ui.msg.textContent = ''; }, 1500);
   }, true);
   setInterval(watch, 400);
-  window.__part1 = { apply: applyPart1, leave, shortPrompt, get active() { return activeCut(); }, data: DATA, text: TEXT, idsOf };
+  window.__part1 = { apply: applyPart1, reset: resetCut, get edits() { return edits; }, leave, shortPrompt, get active() { return activeCut(); }, data: DATA, text: TEXT, idsOf };
 })();
