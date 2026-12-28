@@ -59,16 +59,33 @@ const grp = (fn) => () => { const g = new THREE.Group(); fn(g); return g; };
 reg('p1_wornbag', '한쪽 어깨에 멘 가방', grp((g) => { const m = mat(0x262b36); box(g, 0.3, 0.42, 0.17, m, 0.02, -0.42, -0.14); [-0.07, 0.03].forEach((z) => box(g, 0.035, 0.36, 0.02, m, 0, -0.14, z - 0.05, z < 0 ? 0.25 : -0.25)); }));
 reg('p1_rub', '이안: 한 손으로 눈 비비기', grp(() => {}));
 reg('p1_lying', '이안: 눕기', grp(() => {}));
+reg('p1_step', '이안: 버스 계단에 한 발 올리기', grp(() => {}));
 const at = new THREE.Vector3();
 function dressIan() {
   const rig = S.rigs.ian, by = {}; S.curProps().forEach((p) => { by[p.type] = p; });
   rig.root.rotation.order = 'YXZ'; rig.root.rotation.x = by.p1_lying ? -Math.PI / 2 : 0;
   if (by.p1_lying) rig.root.position.y = by.p1_lying.y;
+  if (by.p1_step) { rig.root.position.y = by.p1_step.y; rig.hipL.rotation.x = -0.95; rig.kneeL.rotation.x = 1.15; rig.hipR.rotation.x = 0.12; rig.kneeR.rotation.x = 0.1; rig.shR.rotation.x = -1.0; }
   if (by.p1_rub) { rig.shR.rotation.set(-1.5, -0.2, -0.8); rig.elR.rotation.x = -2.1; }
   rig.root.updateMatrixWorld(true);
   const bag = by.p1_wornbag && S.propObjects.get(by.p1_wornbag.id); if (!bag) return;
   bag.visible = rig.root.visible; bag.position.copy(rig.shR.getWorldPosition(at)); bag.position.y += 0.06; bag.rotation.y = rig.root.rotation.y; bag.updateMatrixWorld(true);
 }
+/* 0716 버스 바깥: 보이는 쪽이 문 쪽(+z), 앞은 오른쪽. 앞문이 열려 있고 계단이 보인다 */
+reg('p1_schoolbus', '0716 버스 (문 열림)', grp((g) => {
+  const m = mat(0x86d8c4), blue = mat(0x2f62b5), dark = mat(0x23272e), glass = mat(0xcfe2ea, { transparent: true, opacity: 0.28, depthWrite: false }), yel = mat(0xf0bc2f);
+  const side = (x, w) => { box(g, w, 0.9, 0.06, m, x, 0.75, 1.1); box(g, w, 0.16, 0.07, blue, x, 1.0, 1.105); box(g, w, 0.5, 0.06, m, x, 2.4, 1.1); };
+  side(-2.1, 6.8); side(2.45, 0.3); box(g, 0.9, 0.34, 0.06, m, 1.75, 2.48, 1.1);   // 앞문 자리 x 1.3 ~ 2.2
+  for (let i = 0; i < 6; i++) box(g, 0.1, 1.0, 0.07, dark, -5.45 + i * 1.34, 1.67, 1.1);
+  box(g, 6.7, 0.95, 0.02, glass, -2.1, 1.67, 1.1); box(g, 8.1, 2.3, 0.06, m, -1.45, 1.5, -1.1); box(g, 8.1, 0.08, 2.2, m, -1.45, 2.66, 0); box(g, 8.1, 0.08, 2.1, dark, -1.45, 0.42, -0.1);
+  [-5.5, 2.6].forEach((x) => box(g, 0.06, 2.3, 2.2, m, x, 1.5, 0)); box(g, 0.02, 1.0, 1.9, glass, 2.64, 1.75, 0);
+  box(g, 0.9, 0.12, 0.3, dark, 1.75, 0.2, 0.98); box(g, 0.9, 0.12, 0.3, dark, 1.75, 0.38, 0.7); [1.36, 2.14].forEach((x) => cyl(g, 0.02, 0.02, 1.5, yel, x, 1.2, 0.95));
+  [1.3, 2.2].forEach((x) => { box(g, 0.04, 2.05, 0.4, dark, x, 1.28, 1.28); box(g, 0.05, 1.5, 0.28, glass, x, 1.45, 1.28); });
+  for (let i = 0; i < 5; i++) { box(g, 0.45, 0.12, 0.8, m, -4.7 + i * 1.2, 0.9, 0.5); box(g, 0.1, 0.6, 0.8, mat(0x5db3a2), -4.95 + i * 1.2, 1.25, 0.5); }
+  [-4, 0.6].forEach((x) => [-0.95, 0.95].forEach((z) => cyl(g, 0.42, 0.42, 0.26, dark, x, 0.42, z, Math.PI / 2, 0, 0, 22)));
+  const c = document.createElement('canvas'); c.width = 256; c.height = 80; const k = c.getContext('2d'); k.fillStyle = '#14171c'; k.fillRect(0, 0, 256, 80); k.fillStyle = '#ffb84a'; k.font = 'bold 64px sans-serif'; k.textAlign = 'center'; k.fillText('0716', 128, 62);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; mesh(g, new THREE.PlaneGeometry(0.9, 0.28), new THREE.MeshBasicMaterial({ map: t }), 0.6, 2.42, 1.14);
+}));
 reg('p1_stool', '의자 대역', grp((g) => { box(g, 0.42, 0.05, 0.42, mat(0x6a5647), 0, 0.4, 0); cyl(g, 0.03, 0.05, 0.4, mat(0x33302e), 0, 0.2, 0); }));
 reg('p1_desk', '책상', grp((g) => { box(g, 1.0, 0.04, 0.5, mat(0xa08c70), 0, 0.7, 0); [-0.45, 0.45].forEach((x) => box(g, 0.04, 0.7, 0.45, mat(0x55585c), x, 0.35, 0)); }));
 reg('p1_table', '식탁', grp((g) => { box(g, 2.4, 0.05, 0.8, mat(0x8a5a32), 0, 0.72, 0); [-1.1, 1.1].forEach((x) => box(g, 0.07, 0.72, 0.6, mat(0x5a3a22), x, 0.36, 0)); [-0.6, 0, 0.6].forEach((x) => cyl(g, 0.13, 0.09, 0.03, mat(0xf4f1ea), x, 0.76, 0)); }));
@@ -161,6 +178,30 @@ const STAGES = {
     for (let i = -5; i < 6; i++) { const h = 3.4 + (i & 1); box(g, 3, h, 3.7, mat([0xc7b39a, 0xa88f7c, 0xb8bcc0][(i + 6) % 3]), 7.6, h / 2 - 0.5, i * 4.1); box(g, 0.06, 1, 0.9, glow(0xf7e3b2), 6.08, 1.5, i * 4.1 + 0.8); box(g, 0.06, 1.9, 0.9, mat(0x5a4636), 6.08, 0.45, i * 4.1 - 0.9); }
     [-7, 0.9, 8].forEach((z) => cyl(g, 0.05, 0.07, 4.2, mat(0x5b6066), 2.15, 1.6, z));
   },
+  ianroom(g) {   // 이안의 방: 완성 영상 1:19~1:29, 2:14~2:22 화면에서 읽은 배치. 카메라 뒤쪽(앞벽·방문)은 영상에 안 나와 비워 둔다
+    const wall = mat(0xc9cacd), white = mat(0xe9e8e4), black = mat(0x1b1c20), wood = mat(0x7d4a2b), grey = mat(0x7f8796), pillow = mat(0xdcdad4), L = 8, z = 1.9;
+    box(g, 4, 0.06, L, mat(0x5c5048), 0, -0.03, z); box(g, 4, 0.06, L, mat(0xdedfe0), 0, 2.58, z); box(g, 4, 2.6, 0.1, wall, 0, 1.3, -2.15); [-2.05, 2.05].forEach((x) => { box(g, 0.1, 2.6, L, wall, x, 1.3, z); box(g, 0.03, 0.12, L, white, x * 0.97, 0.06, z); });
+    // 뒷벽 가운데 창: 왼쪽에 얇은 커튼, 창턱 오른쪽에 화분, 오른쪽 벽면에 작은 그림, 구석에 어두운 커튼
+    box(g, 1.36, 1.5, 0.05, white, 0.2, 1.62, -2.09); box(g, 1.2, 1.34, 0.06, glow(0xb9b6d2), 0.2, 1.64, -2.08); box(g, 1.5, 0.05, 0.24, white, 0.2, 0.88, -2.0);
+    for (let i = 0; i < 4; i++) cyl(g, 0.045, 0.045, 1.75, mat(0xd8cfc4), -0.62 + i * 0.08, 1.6, -2.0);
+    cyl(g, 0.09, 0.07, 0.16, mat(0x9a9890), 0.66, 0.99, -1.98); [[0.6, 1.14], [0.7, 1.18], [0.78, 1.08], [0.76, 0.86]].forEach(([x, y]) => ball(g, 0.075, mat(0x47684a), x, y, -1.95));
+    box(g, 0.3, 0.36, 0.02, white, 1.18, 1.62, -2.08); box(g, 0.22, 0.28, 0.025, mat(0x6f7f8e), 1.18, 1.62, -2.075);
+    for (let i = 0; i < 5; i++) cyl(g, 0.05, 0.05, 2.3, mat(0x3c3a45), 1.58 + i * 0.08, 1.35, -2.0);
+    // 왼쪽 안: 흰 옷장, 문이 열려 있고 어두운 옷이 걸려 있다
+    box(g, 0.95, 2.2, 0.06, white, -1.5, 1.1, -2.05); box(g, 0.05, 2.2, 0.55, white, -1.0, 1.1, -1.82); [-1.75, -1.55, -1.35].forEach((x, i) => box(g, 0.14, 1.0 + i * 0.1, 0.36, black, x, 1.35, -1.8)); box(g, 0.04, 2.15, 0.46, white, -0.95, 1.08, -1.5, 0, 0.35);
+    // 왼쪽 침대: 머리맡이 앞, 발치의 낮은 검은 판이 창 쪽
+    box(g, 1.0, 0.26, 2.0, black, -1.42, 0.2, 0.05); box(g, 0.96, 0.18, 1.94, pillow, -1.42, 0.42, 0.05); box(g, 1.0, 0.1, 1.25, grey, -1.42, 0.54, -0.3, 0, 0.03); box(g, 0.5, 0.16, 0.5, grey, -1.2, 0.6, -0.62, 0, 0.5, 0.1); box(g, 1.02, 0.72, 0.08, black, -1.42, 0.42, -1.0);
+    [-0.06, 0.12].forEach((d, i) => box(g, 0.68, 0.14, 0.4, pillow, -1.42 + d, 0.56 + i * 0.05, 0.82 - i * 0.08, 0.15, d));
+    // 오른쪽 벽을 따라 놓인 나무 책상, 왼쪽에서 밀어 넣은 의자(등받이에 겉옷)
+    box(g, 0.78, 0.05, 1.85, wood, 1.58, 0.74, -0.8); [[1.24, -1.66], [1.92, -1.66], [1.24, 0.06], [1.92, 0.06]].forEach(([x, y]) => box(g, 0.06, 0.72, 0.06, wood, x, 0.36, y));
+    box(g, 0.42, 0.05, 0.42, black, 1.12, 0.46, -0.85); box(g, 0.05, 0.5, 0.4, black, 0.92, 0.72, -0.85); [[0.94, -1.03], [0.94, -0.67], [1.3, -1.03], [1.3, -0.67]].forEach(([x, y]) => box(g, 0.04, 0.46, 0.04, black, x, 0.23, y)); box(g, 0.14, 0.62, 0.46, mat(0x4a4d5c), 0.9, 0.72, -0.85);
+    // 책상 위: 안쪽부터 검은 스탠드, 책 더미, 머그컵, 주황 시계, 남색 공책과 펜
+    cyl(g, 0.09, 0.1, 0.03, black, 1.72, 0.78, -1.5); cyl(g, 0.012, 0.012, 0.42, black, 1.7, 0.97, -1.5, 0, 0, 0.12); cyl(g, 0.012, 0.012, 0.36, black, 1.56, 1.24, -1.5, 0, 0, 0.9); mesh(g, new THREE.ConeGeometry(0.1, 0.17, 16, 1, true), mat(0x1b1c20, { side: THREE.DoubleSide }), 1.38, 1.3, -1.5, 0, 0, -0.5);
+    [0x8d857c, 0x75808a, 0x9a9388, 0x6e6a70].forEach((c, i) => box(g, 0.24, 0.045, 0.32, mat(c), 1.8, 0.79 + i * 0.046, -1.02, 0, i * 0.06));
+    cyl(g, 0.05, 0.045, 0.11, mat(0xb9a68e), 1.42, 0.82, -0.98); mesh(g, new THREE.TorusGeometry(0.032, 0.009, 6, 14), mat(0xb9a68e), 1.37, 0.82, -0.98);
+    box(g, 0.23, 0.1, 0.08, black, 1.62, 0.82, -0.78, 0, -0.35); box(g, 0.15, 0.05, 0.01, glow(0xff8a1e), 1.606, 0.82, -0.738, 0, -0.35);
+    box(g, 0.25, 0.025, 0.33, mat(0x2b3c6c), 1.42, 0.78, -0.5, 0, -0.25); box(g, 0.015, 0.012, 0.15, black, 1.42, 0.8, -0.5, 0, 0.5); box(g, 0.24, 0.03, 0.9, wood, 1.9, 1.62, -1.1);
+  },
   classroom(g) {
     room(g, 0xdfe0d6, 0xb08a5e, 8, 7.5); box(g, 4, 1.25, 0.06, mat(0x2f4a40), 0, 1.55, -3.24);
     [-2, 0].forEach((z) => { box(g, 0.04, 1.3, 1.5, glow(0xe8f3fb), -3.92, 1.6, z); });
@@ -190,6 +231,7 @@ const PLACE = {
   ruin: ['무너진 잔여세상', 'COLLAPSED RESIDUAL WORLD: cracked dry ground, broken walls, a fallen tower, dark red dusk.', '승인된 배경 없음'],
   street: ['동네 길', 'ORDINARY NEIGHBOURHOOD STREET: houses on both sides, quiet road and pavement, realistic daylight.', '승인된 배경 없음'],
   schoolbus: ['0716 버스 창가', 'INSIDE SCHOOL BUS 0716: mint seats, yellow poles, clear side windows, an ordinary daylight pavement and houses outside.', '0716 버스 내부'],
+  ianroom: ['이안의 방', "IAN'S BEDROOM, same layout as the finished film: bed along the left wall with the pillow end nearest the camera and grey blanket, white wardrobe in the back left corner, one window in the middle of the back wall with a potted plant on the sill, a small framed picture right of the window, a wooden desk along the right wall with a dark chair pushed in from the left, black desk lamp, stacked books, mug, orange digital clock, navy notebook.", '완성 영상 1:20, 2:14 화면'],
   classroom: ['교실', 'SCHOOL CLASSROOM: rows of desks, a blackboard, daylight from windows on the left.', '승인된 배경 없음'],
   corridor: ['복도', 'LONG INDOOR CORRIDOR: doors on both sides, ceiling lights, a window at the far end.', '승인된 배경 없음'],
   oldliving: ['르네의 집', "RENE'S OLD LIVING ROOM: worn sofa, stained wallpaper, dark window, dim greenish-yellow light.", '승인된 배경 없음'],
@@ -292,10 +334,12 @@ const store = () => { try { localStorage.setItem(EDIT_KEY, JSON.stringify(edits)
 const moving = () => S.capturing || S.playback.playing || S.playback.recording || S.takeRec.active || S.shoot.replaying || ['recording', 'paused'].includes(S.shoot.status) || S.camMove.active;
 const markId = () => (marker() || {}).id || S.state.cut;
 const opened = (id) => { open = { id, mark: markId(), was: JSON.stringify(pick()) }; };
+const revOf = (id) => (findCut(id) || {}).rev || 0;
+const editOf = (id) => { const e = edits[id]; return e && (e.rev || 0) === revOf(id) ? e : null; };   // 콘티가 새로 짜인 컷에는 옛 구도를 씌우지 않는다
 function keepEdit() {
   if (!open || moving() || open.id !== nowId() || open.mark !== markId()) return;
   const now = pick(), j = JSON.stringify(now); if (j === open.was) return;
-  open.was = j; edits[open.id] = now;
+  open.was = j; edits[open.id] = { ...now, rev: revOf(open.id) };
   if (ui.saved) ui.saved.textContent = store() ? '고친 구도 저장됨' : '저장 공간이 모자라 이 화면을 닫으면 사라져요';
   renderInfo();
 }
@@ -303,7 +347,7 @@ function resetCut() { if (!open || open.id !== nowId()) return; const id = open.
 function applyPart1(id) {
   keepEdit(); open = null;   // 방금 고친 것까지 남기고 다음 컷으로
   const done = applyCanon(id); if (!done) return done;
-  if (edits[id]) { const m = marker(), e = edits[id]; S.restore({ ...S.snapshot(), ...e, props: e.props.map((p) => (m && /^p1:/.test(p.id) ? { ...p, id: m.id } : p)) }); }
+  if (editOf(id)) { const m = marker(), { rev, ...e } = editOf(id); S.restore({ ...S.snapshot(), ...e, props: e.props.map((p) => (m && /^p1:/.test(p.id) ? { ...p, id: m.id } : p)) }); }
   opened(id); shown = ''; watch(); return done;
 }
 function applyCanon(id) {
@@ -374,7 +418,29 @@ function buildSceneBar() {
   ui.reset = mk('처음 구도로', () => { if (Date.now() - sure > 4000) { sure = Date.now(); ui.saved.textContent = '한 번 더 누르면 고친 구도를 지워요'; return; } sure = 0; resetCut(); ui.saved.textContent = '처음 구도로 돌렸어요'; });
   ui.off = mk('컷 해제', () => { if (nowId()) { keepEdit(); open = null; leave(); } });
   ui.saved = el('span', 'hint'); ui.saved.setAttribute('aria-live', 'polite'); row.append(ui.saved);
-  bar.append(ui.scenes, ui.grid, row); $('#dock').prepend(bar);
+  bar.append(ui.scenes, ui.grid, row, buildNote()); $('#dock').prepend(bar);
+}
+/* 필요한 것 적는 칸: 컷마다(컷을 열기 전에는 씬마다) 이 기기에 저장하고, 단톡방에 붙여 넣게 복사한다 */
+const NOTE_KEY = 'zanyeo-part1-notes-v1';
+let notes = {};
+try { notes = JSON.parse(localStorage.getItem(NOTE_KEY)) || {}; } catch (e) { /* 저장 칸이 막혀 있으면 이번에만 쓴다 */ }
+const noteId = () => nowId() || sceneId;
+function buildNote() {
+  const box = el('div', 'note-box'), lab = ui.noteLabel = el('label', '', ''), t = ui.note = el('textarea'), row = el('div', 'scene-tools');
+  t.id = 'part1Note'; lab.htmlFor = t.id; t.rows = 2; t.placeholder = '예: 지나가는 사람 더 넣기, 카메라 더 멀리';
+  t.oninput = () => {
+    const id = noteId(); if (t.value.trim()) notes[id] = t.value; else delete notes[id];
+    let ok = true; try { localStorage.setItem(NOTE_KEY, JSON.stringify(notes)); } catch (e) { ok = false; }
+    ui.noteMsg.textContent = ok ? '저장됨' : '저장이 안 돼요. 복사해 두세요'; renderInfo();
+  };
+  const copy = (name, get) => { const b = el('button', 'btn small', name); b.type = 'button'; row.append(b); b.onclick = async () => {
+    const s = get(); if (!s) { ui.noteMsg.textContent = '적은 것이 없어요'; return; }
+    try { await navigator.clipboard.writeText(s); ui.noteMsg.textContent = '복사했어요. 단톡방에 붙여 넣으세요'; } catch (e) { t.focus(); t.select(); ui.noteMsg.textContent = '글을 길게 눌러 복사하세요'; }
+  }; };
+  const line = (id) => `[${id}] ${notes[id].trim()}`;
+  copy('이 메모 복사', () => (notes[noteId()] ? line(noteId()) : '')); copy('적은 것 모두 복사', () => Object.keys(notes).sort().map(line).join('\n'));
+  ui.noteMsg = el('span', 'hint'); ui.noteMsg.setAttribute('aria-live', 'polite'); row.append(ui.noteMsg);
+  box.append(lab, t, row); return box;
 }
 const idsOf = (k) => (DATA.scenes[k].delegate ? S.cutList().map((c) => `1-07-${c.id}`) : DATA.scenes[k].cuts.map((c) => c.id));
 const nowId = () => (activeCut() ? activeCut().id : S.state.cut ? `1-07-${S.state.cut}` : null);
@@ -395,9 +461,10 @@ function renderInfo() {
   if (!ui.box) return;
   const id = nowId(), c = activeCut();
   const on = (b, yes) => { if (yes && !b.classList.contains('is-active')) b.parentElement.scrollTo({ left: b.offsetLeft - b.parentElement.offsetLeft - 40 }); b.classList.toggle('is-active', yes); b.setAttribute('aria-pressed', String(yes)); };
-  ui.grid.querySelectorAll('[data-p1]').forEach((b) => { on(b, b.dataset.p1 === id); b.classList.toggle('is-edited', !!edits[b.dataset.p1]); b.setAttribute('aria-label', `${b.dataset.p1} 컷${edits[b.dataset.p1] ? ', 고친 구도 있음' : ''}`); });
+  ui.grid.querySelectorAll('[data-p1]').forEach((b) => { on(b, b.dataset.p1 === id); b.classList.toggle('is-edited', !!editOf(b.dataset.p1)); b.classList.toggle('has-note', !!notes[b.dataset.p1]); b.setAttribute('aria-label', `${b.dataset.p1} 컷${editOf(b.dataset.p1) ? ', 고친 구도 있음' : ''}${notes[b.dataset.p1] ? ', 메모 있음' : ''}`); });
   ui.scenes.querySelectorAll('[data-scene]').forEach((b) => on(b, !!id && b.dataset.scene === id.slice(0, 4)));
-  ui.reset.disabled = !(id && edits[id] && open && open.id === id); ui.off.disabled = !id;
+  if (ui.note.dataset.id !== noteId()) { ui.note.dataset.id = noteId(); ui.note.value = notes[noteId()] || ''; ui.noteLabel.textContent = `${noteId()} 필요한 것 적기`; ui.noteMsg.textContent = ''; }
+  ui.reset.disabled = !(id && editOf(id) && open && open.id === id); ui.off.disabled = !id;
   ui.copy.disabled = !c; ui.text.hidden = !c; ui.text.value = c ? shortPrompt(c.id) : '';
   if (!c) { ui.info.textContent = id ? `${id} · 1-07은 아래 v4 컷 프리셋을 그대로 씁니다.` : '위 씬 버튼이나 컷을 누르면 콘티의 자리·카메라가 무대에 놓입니다. 해제하면 누르기 전 화면으로 돌아갑니다.'; return; }
   const t = textOf(c.id), pl = placeOf(c);

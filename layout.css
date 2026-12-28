@@ -71,6 +71,12 @@
 .scene-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .scene-tools .btn { min-height: 40px; }
 
+/* 필요한 것 적는 칸 */
+.note-box { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.note-box label { display: block; margin-bottom: 4px; font-weight: 700; }
+.note-box textarea { width: 100%; box-sizing: border-box; min-height: 64px; margin-bottom: 6px; padding: 8px 10px; border: 1px solid var(--accent-2); border-radius: 10px; background: var(--panel-2); color: inherit; font: inherit; font-size: 16px; resize: vertical; }
+.cut-chip.has-note::before { content: "✎ "; color: var(--accent-2); }
+
 /* 높이가 아주 낮은 칸(NND 안 등): 윗줄은 접는다 — 같은 단추가 조작 칸 첫 줄에도 있다 */
 @media (max-height: 560px) {
   #topbar { display: none; }
